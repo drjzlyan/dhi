@@ -241,6 +241,9 @@ type Deps struct {
 	Lessons *lessons.Store
 	// Memory backs BRAIN's memory view (F-078); nil = unavailable.
 	Memory *memory.Store
+	// Recall is what an agent would remember about a question, best first
+	// (F-192); nil hides r in BRAIN.
+	Recall func(agent, query string) ([]string, error)
 	// ShareLesson contributes a lesson to the workspace KB (review
 	// policy); it returns the KB status. Nil disables s in BRAIN.
 	ShareLesson func(lessons.Lesson) (string, error)
@@ -1702,7 +1705,7 @@ func (m *Model) sectionHints() []string {
 			sec = append(sec, "r revoke grants") // only when there is something to revoke
 		}
 	case secBrain:
-		sec = []string{"p pin", "x retire", "s share", "m memory", "/ filter"}
+		sec = []string{"p pin", "x retire", "s share", "m memory", "r what would it recall", "/ filter"}
 	case secProposals:
 		sec = []string{"v view", "y approve", "n reject", "x archive"}
 	case secProject:

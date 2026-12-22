@@ -63,6 +63,7 @@ func TestInstallASkillThenGiveItToTheRecommendedBot(t *testing.T) {
 	for m.sec != secSkills {
 		feed(m, "]")
 	}
+	waitSuggestions(t, m) // the snapshot below shows them
 	feed(m, "i")
 	if m.dkind != dlgExtSource {
 		t.Fatal("i did not open the source dialog")

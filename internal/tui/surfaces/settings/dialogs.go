@@ -47,6 +47,7 @@ const (
 	dlgSkillRemove
 	dlgSkillScripts
 	dlgSkillAuthor
+	dlgRecall
 	dlgExtSource
 	dlgExtConfirm
 	dlgPluginScope
@@ -161,6 +162,8 @@ func (m *Model) submitDialog() {
 		m.submitKeys()
 	case dlgSkillAuthor:
 		m.submitSkillAuthor()
+	case dlgRecall:
+		m.submitRecall()
 	case dlgExtSource:
 		m.submitInstallSource()
 	case dlgExtConfirm:

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -180,4 +181,40 @@ func (s *Store) WriteNotes(agentID, content string) error {
 		return fmt.Errorf("memory: %w", err)
 	}
 	return nil
+}
+
+// Files lists an agent's memory files, archives included, for a caller
+// that caches what they hold.
+func (s *Store) Files(agentID string) ([]string, error) {
+	dir, err := s.dir(agentID)
+	if err != nil {
+		return nil, err
+	}
+	js, _ := filepath.Glob(filepath.Join(dir, "journal*.jsonl"))
+	return append(js, filepath.Join(dir, "notes.md")), nil
+}
+
+// History is the whole journal, archives included, oldest first; at most
+// limit entries, the newest kept (F-192). Damaged lines are skipped.
+func (s *Store) History(agentID string, limit int) ([]Entry, error) {
+	files, err := s.Files(agentID)
+	if err != nil {
+		return nil, err
+	}
+	var out []Entry
+	for _, f := range files {
+		if filepath.Ext(f) != ".jsonl" {
+			continue
+		}
+		es, _, err := jsonl.ReadTolerant[Entry](f)
+		if err != nil {
+			return out, fmt.Errorf("memory: %s: %w", filepath.Base(f), err)
+		}
+		out = append(out, es...)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
+	if limit > 0 && len(out) > limit {
+		out = out[len(out)-limit:]
+	}
+	return out, nil
 }

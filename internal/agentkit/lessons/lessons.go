@@ -505,3 +505,14 @@ func appendUnique(xs []string, add ...string) []string {
 	}
 	return xs
 }
+
+// Files lists what List(agent) reads, for a caller that caches it.
+func (s *Store) Files(agent string) []string {
+	var out []string
+	for _, scope := range []string{ScopePrivate, ScopeUser} {
+		if p, err := s.path(scope, agent); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out
+}

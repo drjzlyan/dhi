@@ -19,15 +19,16 @@ type promptLimits struct {
 	journal, journalRunes, notes int // journal entries, runes each, notes runes
 	kbHits, kbRunes              int // KB hits, runes per snippet
 	comments, runs               int // task card comments and runs shown
+	recalled, recalledRunes      int // memories matched to the request (F-192), runes each
 	lessons                      int // learned lessons retrieved (F-068), beyond pinned
 }
 
 var promptLevels = [...]promptLimits{
-	{history: historyWindow, msgRunes: 500, journal: 4, journalRunes: 200, notes: 1500, kbHits: 3, kbRunes: 300, comments: 5, runs: 3, lessons: 5},
-	{history: 12, msgRunes: 240, journal: 2, journalRunes: 160, notes: 600, kbHits: 1, kbRunes: 200, comments: 2, runs: 1, lessons: 2},
+	{history: historyWindow, msgRunes: 500, journal: 2, journalRunes: 200, recalled: 5, recalledRunes: 240, notes: 1500, kbHits: 3, kbRunes: 300, comments: 5, runs: 3, lessons: 5},
+	{history: 12, msgRunes: 240, journal: 1, journalRunes: 160, recalled: 2, recalledRunes: 200, notes: 600, kbHits: 1, kbRunes: 200, comments: 2, runs: 1, lessons: 2},
 	// F-078: a third, tightest level, so an overflow after the first
 	// compaction still has somewhere to go.
-	{history: 6, msgRunes: 160, journal: 1, journalRunes: 120, notes: 300, kbHits: 0, kbRunes: 0, comments: 1, runs: 1, lessons: 1},
+	{history: 6, msgRunes: 160, journal: 1, journalRunes: 120, recalled: 1, recalledRunes: 160, notes: 300, kbHits: 0, kbRunes: 0, comments: 1, runs: 1, lessons: 1},
 }
 
 // maxCompaction is the most compact level; an overflow there is final.

@@ -19,7 +19,7 @@ var planStatuses = map[string]bool{"todo": true, "doing": true, "done": true, "b
 // harnessSlugs are served to every agent whose turn serves tools, with
 // no allowlist entry: they report the agent's own work to DHI (no
 // effect outside the episode), so withholding them only hides progress.
-var harnessSlugs = []string{"plan_update", "lesson_record", "settings_propose", "project_update", "work_branch", "permission_request", "secret_request", "skill_search", "skill_suggest"}
+var harnessSlugs = []string{"plan_update", "lesson_record", "memory_recall", "settings_propose", "project_update", "work_branch", "permission_request", "secret_request", "skill_search", "skill_suggest"}
 
 // planTools publishes the agent's plan onto its episode, where the board
 // shows it live. Absent when the runtime wires no seam.
@@ -114,6 +114,48 @@ func (d Deps) lessonTools() []tool {
 			}
 			_ = json.Unmarshal(b, &a)
 			return d.LessonRecord(a.Text, a.Scope, a.Tags)
+		},
+	}}
+}
+
+const recallDefault, recallMax = 5, 15
+
+// recallTools searches the agent's whole memory (F-192).
+func (d Deps) recallTools() []tool {
+	if d.Recall == nil {
+		return nil
+	}
+	type query struct {
+		Query string `json:"query"`
+		Limit int    `json:"limit"`
+	}
+	return []tool{{
+		info: mcp.ToolInfo{
+			Name: "memory_recall",
+			Description: "Search everything you know before you work it out again: your journal back to the start, notes, past work in " +
+				"other threads, lessons, and the team's knowledge base. Matches words, so use the names and terms it would have been " +
+				"written with: {\"query\":\"stripe webhook signature retries\"}. Results carry their date and source.",
+			InputSchema: json.RawMessage(`{"type":"object","required":["query"],"properties":{"query":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":15}},"additionalProperties":false}`),
+		},
+		parse: func(raw json.RawMessage) (any, error) {
+			var a query
+			if err := args(raw, &a); err != nil {
+				return nil, err
+			}
+			if a.Query = strings.TrimSpace(a.Query); a.Query == "" {
+				return nil, fmt.Errorf("query is required")
+			}
+			if a.Limit == 0 {
+				a.Limit = recallDefault
+			}
+			if a.Limit < 1 || a.Limit > recallMax {
+				return nil, fmt.Errorf("limit must be 1..%d", recallMax)
+			}
+			return a, nil
+		},
+		exec: func(_ context.Context, dec any) (string, error) {
+			a := dec.(query)
+			return d.Recall(a.Query, a.Limit)
 		},
 	}}
 }

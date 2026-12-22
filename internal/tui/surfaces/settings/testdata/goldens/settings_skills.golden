@@ -1,18 +1,18 @@
   general ───── ▏ skills ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 
   CONFIG        ▏ Agent Skills (SKILL.md) your bots can use · i install from GitHub, a g  
   PROJECT       ▏                                                                         
-  SETUP         ▏ ▌ code-review             built in         no bots                      
-  agents ────── ▏     A repeatable pass over any diff, correctness first and style last…  
-  AGENTS        ▏   docs                    built in         no bots                      
-  BRAIN         ▏   incident-triage         built in         no bots                      
-  PROPOSALS     ▏   review-kit              this workspace   sage                         
-  LIBRARY       ▏   test-writing            built in         no bots                      
-  team ──────── ▏                                                                         
-  TEAMS         ▏                                                                         
-  STANDARDS     ▏                                                                         
-  CONVENTIONS   ▏                                                                         
-  automation ── ▏                                                                         
-  WORKFLOWS     ▏                                                                         
+  SETUP         ▏ FOR THIS PROJECT                                                        
+  agents ────── ▏   code-review             ready to use     for sage                     
+  AGENTS        ▏   docs                    ready to use     for atlas                    
+  BRAIN         ▏   f looks for more in the plugin catalog                                
+  PROPOSALS     ▏                                                                         
+  LIBRARY       ▏ SKILLS                                                                  
+  team ──────── ▏ ▌ code-review             built in         no bots                      
+  TEAMS         ▏     A repeatable pass over any diff, correctness first and style last…  
+  STANDARDS     ▏   docs                    built in         no bots                      
+  CONVENTIONS   ▏   incident-triage         built in         no bots                      
+  automation ── ▏   review-kit              this workspace   sage                         
+  WORKFLOWS     ▏   test-writing            built in         no bots                      
   AUTOPILOTS    ▏                                                                         
   extend ────── ▏                                                                         
 ▌ SKILLS        ▏                                                                         

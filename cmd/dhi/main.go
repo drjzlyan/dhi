@@ -415,6 +415,16 @@ func runTUI() (relaunch bool) {
 			}
 			settingsDeps.Lessons = lessons.Open(ws.Root)
 			settingsDeps.Memory = memory.Open(ws)
+			if agentRT != nil {
+				settingsDeps.Recall = func(agent, query string) ([]string, error) {
+					items, warns, err := agentRT.Recall(agent, query, 10)
+					out := append([]string(nil), warns...)
+					for _, it := range items {
+						out = append(out, it.Line(0))
+					}
+					return out, err
+				}
+			}
 			settingsDeps.Forge = forge.Open(ws.Root)          // F-069 PROPOSALS
 			settingsDeps.SkillProps = skillprop.Open(ws.Root) // F-091 suggested skills
 			settingsDeps.SetProps = setprop.Open(ws.Root)     // F-070 settings proposals

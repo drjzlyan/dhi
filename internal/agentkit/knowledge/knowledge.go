@@ -462,3 +462,33 @@ func (s *Store) ContributionsBy(authorID string) []Entry {
 	sort.Slice(out, func(i, j int) bool { return out[i].Created.After(out[j].Created) })
 	return out
 }
+
+// Doc is one published entry with its text.
+type Doc struct {
+	Title, Body string
+	At          time.Time
+}
+
+// Docs returns every published entry (F-192: recall indexes them beside
+// an agent's own memory).
+func (s *Store) Docs() []Doc {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	bodies, _ := s.corpus()
+	out := make([]Doc, len(bodies))
+	for i, e := range s.index.Entries {
+		out[i] = Doc{Title: e.Title, Body: bodies[i], At: e.Created}
+	}
+	return out
+}
+
+// Files lists what Docs is made of, for a caller that caches it.
+func (s *Store) Files() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []string{s.indexPath()}
+	for _, e := range s.index.Entries {
+		out = append(out, filepath.Join(s.root, filepath.FromSlash(e.File)))
+	}
+	return out
+}

@@ -35,6 +35,7 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/mcpserver"
 	"github.com/drjzlyan/dhi/internal/agentkit/memory"
 	"github.com/drjzlyan/dhi/internal/agentkit/org"
+	"github.com/drjzlyan/dhi/internal/agentkit/recall"
 	"github.com/drjzlyan/dhi/internal/agentkit/scopes"
 	"github.com/drjzlyan/dhi/internal/agentkit/setprop"
 	"github.com/drjzlyan/dhi/internal/agentkit/standards"
@@ -227,7 +228,8 @@ type Runtime struct {
 
 	cons consolidator // daily lesson consolidation (F-068)
 
-	cal *calibration // runes-per-token fit per CLI and model (F-135)
+	mem *recall.Store // what each agent knows, searchable (F-192)
+	cal *calibration  // runes-per-token fit per CLI and model (F-135)
 
 	// offering dedupes the access cards raised from sandbox denials
 	// (F-087): agent|path → a card is pending.
@@ -475,6 +477,7 @@ func New(cfg Config, roster []*manifest.Agent) (*Runtime, error) {
 		return nil, fmt.Errorf("runtime: config.Sandbox is required (pass sandbox.Noop{} to opt out explicitly)")
 	}
 	r := &Runtime{cfg: cfg, agents: map[string]*entry{}, roster: make(chan struct{}, 1), cal: newCalibration(cfg.WS.Root)}
+	r.mem = recallStore(cfg)
 	// Admit each rostered CLI's state + binary roots into the OS sandbox
 	// BEFORE guards capture the adapter: claude lives under ~/.local and
 	// writes ~/.claude — the workspace jail alone denies its exec (exit
