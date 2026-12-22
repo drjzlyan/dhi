@@ -148,17 +148,7 @@ func runTUI() (relaunch bool) {
 
 	// The boot audit resolves everything up front (F-011 / ADR-0011):
 	// proceed, or block with named reasons.
-	decision := boot.Audit(boot.Input{
-		CWD:      cwd,
-		UserCfg:  userCfg,
-		GOOS:     runtime.GOOS,
-		LookPath: exec.LookPath,
-		PATH:     hostenv.Get("PATH"),
-		Getenv:   hostenv.Get,
-		// Skills agents read (ADR-0043): yours, other tools' and the
-		// built-ins written out for them.
-		ReadOnly: nonEmpty(library.UserSkillsDir, library.AgentsSkillsDir, library.BuiltinSkillsDir),
-	})
+	decision := boot.Audit(bootInput(cwd, userCfg))
 
 	// Surfaces are built against the validated state (a blocked boot
 	// never renders them; the gate owns the body until quit).
@@ -742,12 +732,14 @@ func runTUI() (relaunch bool) {
 		appRef.QueueGate(newWizard())
 		return nil
 	}
+	describing := false // F-190: "Describe a team" opens the step on the words
 	runStep = func(id string) {
 		if decision.Block != "" || appRef == nil {
 			return
 		}
 		env := newSetupEnv(cwd, ws, userCfg, cfg.Conventions, cfg.Engine, identityFn, cliLook,
 			func() { startLesson("tour") })
+		env.DescribeTeam = describing
 		before := pendingCount(checklist)
 		w := wizard.Single(env, version.Version, loadSetupState(ws), id, func() {
 			refreshChecklist()
@@ -767,6 +759,14 @@ func runTUI() (relaunch bool) {
 		appRef.QueueGate(w)
 	}
 	a.SetSetup(func() []kit.ChecklistItem { return checklist }, runStep)
+	if ws != nil && decision.Block == "" {
+		a.AddCommand(surfaces.Command{Group: "Team", Title: "Describe a team: say what you are building", Run: func() tea.Cmd {
+			describing = true
+			runStep("team")
+			describing = false
+			return nil
+		}})
+	}
 	// A tool installed in another terminal, or a changed shell profile,
 	// reaches DHI without a restart (F-109).
 	for _, name := range settings.ThemeNames() { // saved like the Settings row (F-116)
@@ -1023,6 +1023,7 @@ func newSetupEnv(cwd string, ws *workspace.Workspace, userCfg string,
 		}
 		return starter.ApplyAll(w, o, library.Open(w), tpls)
 	}
+	wireTeamDraft(env, userCfg, cliLook)
 	// Integrations step (ADR-0043): the vendors' official plugins from the
 	// marketplace, given to the bots they fit.
 	env.IntegrationRows = func() []wizard.IntegrationRow { return integrationRows(env.Root) }

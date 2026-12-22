@@ -437,7 +437,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		if a.palette != nil {
-			return a, a.paletteKey(key)
+			return a, tea.Batch(a.paletteKey(key), a.takeQueuedGate()) // a pick may open a dialog
 		}
 		if a.showHelp {
 			switch key {

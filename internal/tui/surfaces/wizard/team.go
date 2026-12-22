@@ -68,6 +68,7 @@ type teamStep struct {
 	// drops a reply meant for an earlier Enter.
 	detecting bool
 	gen       int
+	draft     *draftView // F-190; nil = drafting is not available
 }
 
 // teamCLIsMsg carries DetectCLIs' answer back to the team step.
@@ -89,6 +90,20 @@ func (s *teamStep) Applies() bool {
 func (s *teamStep) Enter() tea.Cmd {
 	s.templates = starter.Templates()
 	var slugs []string
+	s.draft = nil
+	if s.env.DraftTeam != nil {
+		slugs = append(slugs, describe)
+		s.draft = &draftView{env: s.env, open: s.env.DescribeTeam,
+			in: kit.NewInput("", "a billing API in Go with a React dashboard; tests matter, I ship weekly")}
+		s.draft.installed = func() bool { return len(s.engines) > 0 }
+		s.draft.detecting = func() bool { return s.detecting }
+		s.draft.engine = func() string {
+			if e := s.form.Values()[fieldEngine]; e != engineLater {
+				return e
+			}
+			return ""
+		}
+	}
 	if s.env.ComposeTeam != nil {
 		slugs = append(slugs, custom)
 	}
@@ -136,6 +151,12 @@ func (s *teamStep) engineField() kit.Field {
 }
 
 func (s *teamStep) Update(msg tea.Msg) tea.Cmd {
+	if m, ok := msg.(draftMsg); ok {
+		if s.draft != nil {
+			s.draft.update(m)
+		}
+		return nil
+	}
 	m, ok := msg.(teamCLIsMsg)
 	if !ok || m.gen != s.gen {
 		return nil
@@ -149,19 +170,73 @@ func (s *teamStep) Update(msg tea.Msg) tea.Cmd {
 	}
 	orderEngines(s.engines)
 	s.form.Fields[fieldEngine] = s.engineField()
+	if len(s.engines) == 0 && s.isDescribe() && !s.draft.open {
+		s.form.HandleKey("right") // nobody can write a draft: start on the choices that work
+	}
+	if s.draft != nil && s.draft.waiting != nil {
+		s.draft.start(*s.draft.waiting)
+		return s.TakeCmd()
+	}
+	return nil
+}
+
+// isDescribe reports the "describe it" choice (F-190).
+func (s *teamStep) isDescribe() bool {
+	return s.draft != nil && s.form.Values()[fieldTeam] == describe
+}
+
+// TakeCmd hands the shell the draft a key started.
+func (s *teamStep) TakeCmd() tea.Cmd {
+	if s.draft == nil {
+		return nil
+	}
+	c := s.draft.queued
+	s.draft.queued = nil
+	return c
+}
+
+// SetRows tells the review how many rows it has.
+func (s *teamStep) SetRows(n int) {
+	if s.draft != nil {
+		s.draft.rows = n
+	}
+}
+
+// Leave cancels a running draft: nobody is there to read it.
+func (s *teamStep) Leave() {
+	if s.draft != nil && s.draft.running {
+		s.draft.stop()
+	}
+}
+
+// OwnKeys replaces the wizard's legend while the draft flow is open.
+func (s *teamStep) OwnKeys() []string {
+	if s.draft != nil && s.draft.open {
+		return s.draft.keys()
+	}
 	return nil
 }
 
 func (s *teamStep) HandleKey(key string) Action {
+	if s.draft != nil && s.draft.open {
+		if s.draft.key(key) {
+			return Next
+		}
+		return Stay
+	}
 	// Saving before detection lands would set no engine: enter waits,
 	// esc still skips.
-	if s.detecting && key == "enter" {
+	if s.detecting && key == "enter" && !s.isDescribe() {
 		return Stay
 	}
 	switch s.form.HandleKey(key) {
 	case kit.FormCancel:
 		return Skip
 	case kit.FormSubmit:
+		if s.isDescribe() {
+			s.draft.open = true
+			return Stay
+		}
 		return Next
 	}
 	// Count rows only matter for custom: tab skips them otherwise.
@@ -173,7 +248,7 @@ func (s *teamStep) HandleKey(key string) Action {
 	return Stay
 }
 
-func (s *teamStep) CapturesText() bool { return false }
+func (s *teamStep) CapturesText() bool { return s.draft != nil && s.draft.open }
 
 func (s *teamStep) isCustom() bool { return s.form.Values()[fieldTeam] == custom }
 
@@ -202,7 +277,18 @@ func (s *teamStep) chosen() starter.Template {
 }
 
 func (s *teamStep) Apply() error {
-	if s.isCustom() {
+	if s.draft != nil && s.draft.open && s.draft.draft != nil {
+		res, err := s.env.HireTeam(*s.draft.draft)
+		if err != nil {
+			s.draft.err = err.Error()
+			return err
+		}
+		s.env.Changed = true
+		for _, r := range res {
+			s.env.Applied = append(s.env.Applied,
+				fmt.Sprintf("team %s created: %s", r.Team, strings.Join(r.Created, ", ")))
+		}
+	} else if s.isCustom() {
 		res, err := s.env.ComposeTeam(s.counts())
 		if err != nil {
 			s.form.SetError(err.Error())
@@ -238,6 +324,9 @@ func (s *teamStep) Apply() error {
 }
 
 func (s *teamStep) View(w, f int) []string {
+	if s.draft != nil && s.draft.open {
+		return s.draft.view(w, f)
+	}
 	out := []string{theme.TextStyle().Render("Who's on your team?")}
 	for _, l := range kit.WrapWords("Pick how many of each role you want, or a ready-made team. Change it any time in Settings → TEAMS.", w) {
 		out = append(out, dim(l))
@@ -262,6 +351,13 @@ func (s *teamStep) View(w, f int) []string {
 		for _, l := range kit.WrapWords("coding CLIs found: "+strings.Join(s.engines, ", ")+" — ←/→ picks the default engine", w) {
 			out = append(out, dim(l)) // many CLIs wrap instead of clipping
 		}
+	}
+	if s.isDescribe() {
+		out = append(out, "", theme.AccentText().Render("Tell DHI what you are building"))
+		for _, l := range kit.WrapWords("It drafts a team for your project: roles, voices, skills and what each one owns. You review it before anyone is hired. Press enter to start, or ←/→ for ready-made teams.", w) {
+			out = append(out, dim(l))
+		}
+		return out
 	}
 	if s.isCustom() {
 		return append(out, s.customPreview()...)
