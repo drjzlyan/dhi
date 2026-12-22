@@ -254,12 +254,23 @@ func callList(calls []made) string {
 	parts := make([]string, len(calls))
 	for i, c := range calls {
 		s, n := split(c.tool)
-		parts[i] = s + "." + n + " ok"
+		parts[i] = s + "." + plainName(n) + " ok"
 		if c.bad {
-			parts[i] = s + "." + n + " failed"
+			parts[i] = s + "." + plainName(n) + " failed"
 		}
 	}
 	return "Calls made, in order: " + strings.Join(parts, ", ") + "."
+}
+
+// plainName keeps a server's tool name from reading as anything else
+// outside the fence: ordinary names pass, others are quoted and cut.
+func plainName(n string) string {
+	if i := strings.IndexFunc(n, func(r rune) bool {
+		return r != '_' && r != '-' && r != '.' && (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9')
+	}); i < 0 && len(n) <= 64 {
+		return n
+	}
+	return fmt.Sprintf("%q", oneLine(n, 64))
 }
 
 // spawn runs code in a worker and answers its calls.

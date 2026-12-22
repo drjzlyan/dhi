@@ -129,7 +129,7 @@ func (m *Model) crewRows() []crewRow {
 // crewList is the agents, then their finished work.
 func (m *Model) crewList() []crewRow {
 	rows := m.crewRows()
-	for _, r := range m.finished(rows) {
+	for _, r := range m.finished(rows, m.live.since) {
 		rows = append(rows, crewRow{agent: r.key(), state: crewDone, done: &r})
 	}
 	return rows
@@ -576,7 +576,7 @@ func (m *Model) crewDetail(r crewRow, w, h int) []string {
 			title += theme.TextMuted().Render("  " + a.Role)
 		}
 	}
-	out := []string{theme.TabActive().Render(title), ""}
+	out := []string{theme.AccentText().Render(title), ""}
 	head := func(s string) { out = append(out, theme.SectionHeader().Render(s)) }
 	wrap := func(s string) {
 		for _, l := range kit.WrapWords(s, w) {

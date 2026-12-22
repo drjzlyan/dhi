@@ -68,7 +68,7 @@ return all.filter(c => c.amount > 1000).map(c => c.id); // done`)
 	if got := strings.Join(f.calls, "|"); got != want {
 		t.Errorf("calls = %s", got)
 	}
-	if !strings.HasSuffix(out, "Calls made, in order: stripe.list_charges ok, stripe.list_charges ok, my-tracker.find issue ok.") {
+	if !strings.HasSuffix(out, "Calls made, in order: stripe.list_charges ok, stripe.list_charges ok, my-tracker.\"find issue\" ok.") {
 		t.Errorf("no account of the calls: %s", out)
 	}
 	if !strings.HasPrefix(out, `<untrusted_data source="mcp:`) {
@@ -108,7 +108,7 @@ func TestScriptsAreContained(t *testing.T) {
 		{"too much output", `return "x".repeat(1e6)`, "cut here"},
 		{"too many calls", `for (;;) await tools.stripe.list_charges()`, "already made 50 calls"},
 		{"memory by growth", `let s = "x"; for (;;) s += s`, "Invalid array or string length"},
-		{"memory by objects", `const a = []; for (;;) a.push({n: a.length, b: [1, 2, 3]})`, "too much memory"},
+		{"memory step by step", `const a = []; for (;;) a.push(new Uint8Array(1e7))`, "too much memory"},
 		{"memory at once", `return new Uint8Array(4e9).fill(1).length`, "too much memory"},
 	}
 	for _, c := range cases {

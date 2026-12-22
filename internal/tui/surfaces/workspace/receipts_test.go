@@ -133,8 +133,11 @@ func TestNewResultsAreNewUntilTheNextVisit(t *testing.T) {
 	if m.TakeCmd() == nil {
 		t.Fatal("no refresh")
 	}
-	if m.Fresh() == "" {
-		t.Error("the mark went away while you look at it")
+	if out := ansi.Strip(m.View()); !strings.Contains(out, "1 new result") {
+		t.Errorf("the mark went away while you look at it:\n%s", out)
+	}
+	if f := m.Fresh(); f != "" { // back on the start page
+		t.Errorf("the start page still says %q after you looked", f)
 	}
 	if c := m.markCrewSeen(); c != nil {
 		t.Error("the same results were saved twice")
@@ -146,8 +149,8 @@ func TestNewResultsAreNewUntilTheNextVisit(t *testing.T) {
 	}
 	m.live.ticking = false // you left and came back
 	m.TakeCmd()
-	if f := m.Fresh(); f != "" {
-		t.Errorf("still new on the next visit: %q", f)
+	if out := ansi.Strip(m.View()); strings.Contains(out, "new result") {
+		t.Errorf("still new on the next visit:\n%s", out)
 	}
 	m.live.since, m.live.seenTo = time.Time{}, time.Time{} // DHI restarted
 	m.Update(m.readCrewSeen()())
@@ -183,5 +186,32 @@ func TestACardFindsItsReviewByItsOwnBranch(t *testing.T) {
 	}
 	if id := reviewFor(rs, "other", nil); id != "" {
 		t.Errorf("no review: %q", id)
+	}
+}
+
+func TestEnterOpensTheReviewThatWaits(t *testing.T) {
+	m, ws, _ := finishedSurface(t)
+	const branch = "feat/limits" // a name of your own, not task/<slug>
+	if err := m.taskStore.RecordChangeSet("rate-limit", tasks.ChangeSet{Member: "alpha", Branch: branch, Path: ".dhi/tasks/rate-limit/alpha"}); err != nil {
+		t.Fatal(err)
+	}
+	store, err := review.Open(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Create(review.Review{ID: "alpha-limits", Title: "limits", Status: review.Pending,
+		Target: review.Target{Kind: review.KindBranch, Member: "alpha", Base: "main", Head: branch}}); err != nil {
+		t.Fatal(err)
+	}
+	m.reviewSvc = review.NewService(ws, store, nil, nil)
+	opened := ""
+	m.openReview = func(id string) bool { opened = id; return true }
+	m.View()
+	if h := strings.Join(m.crewHints(), " · "); !strings.Contains(h, "enter review") {
+		t.Errorf("hints = %q", h)
+	}
+	m.HandleKey("enter")
+	if opened != "alpha-limits" || m.trace != nil {
+		t.Errorf("opened %q, trace %v", opened, m.trace != nil)
 	}
 }

@@ -87,8 +87,9 @@ func (r receipt) label() (glyph, text string) {
 	return theme.InfoText().Render(theme.GlyphDot), theme.TextDim().Render("turn finished")
 }
 
-// finished is this workspace's finished work, given the crew rows.
-func (m *Model) finished(rows []crewRow) []receipt {
+// finished is this workspace's finished work, given the crew rows; what
+// ended after since is new.
+func (m *Model) finished(rows []crewRow, since time.Time) []receipt {
 	if m.taskStore == nil {
 		return nil
 	}
@@ -98,7 +99,6 @@ func (m *Model) finished(rows []crewRow) []receipt {
 			busy[r.turn.Task] = true
 		}
 	}
-	since := m.live.since
 	if since.IsZero() {
 		since = m.now() // the mark is not read yet: claim nothing
 	}
@@ -106,13 +106,14 @@ func (m *Model) finished(rows []crewRow) []receipt {
 }
 
 // Fresh is the start page's line about results you have not seen: "" when
-// there are none.
+// there are none. Seen counts at once here; CREW keeps its marks until the
+// next visit.
 func (m *Model) Fresh() string {
 	if m.ws == nil {
 		return ""
 	}
 	n := map[outcome]int{}
-	for _, r := range m.finished(m.crewRows()) {
+	for _, r := range m.finished(m.crewRows(), m.live.seenTo) {
 		if r.fresh {
 			n[r.what]++
 		}
@@ -168,7 +169,7 @@ func (m *Model) markCrewSeen() tea.Cmd {
 		return nil
 	}
 	newest := m.live.seenTo
-	for _, r := range m.finished(m.crewRows()) {
+	for _, r := range m.finished(m.crewRows(), m.live.since) {
 		if r.last.Finished.After(newest) {
 			newest = r.last.Finished
 		}
@@ -240,7 +241,7 @@ func (m *Model) receiptLine(r *receipt, w int, selected bool) string {
 // receiptDetail is the selected result in full.
 func (m *Model) receiptDetail(r *receipt, w, h int) []string {
 	glyph, what := r.label()
-	out := []string{theme.TabActive().Render(r.task.Slug), glyph + " " + what, ""}
+	out := []string{theme.AccentText().Render(r.task.Slug), glyph + " " + what, ""}
 	for _, l := range kit.WrapWords(r.task.Title, w) {
 		out = append(out, theme.TextStyle().Render(l))
 	}
