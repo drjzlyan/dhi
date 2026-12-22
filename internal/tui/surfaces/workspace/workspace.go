@@ -421,7 +421,7 @@ func (m *Model) Init() tea.Cmd {
 			}
 		}()
 	}
-	cmds := []tea.Cmd{m.listen()}
+	cmds := []tea.Cmd{m.listen(), m.readCrewSeen()}
 	if m.pane != nil {
 		m.refreshPaneRail()
 		m.pane.resubscribe()
@@ -603,6 +603,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return m.onAutopilotTick()
 	case crewTickMsg:
 		return m.onCrewTick(msg)
+	case crewSeenMsg:
+		m.live.since, m.live.seenTo = msg.at, msg.at
+		return nil
 	case crewSpendMsg:
 		m.live.spend, m.live.spendAt, m.live.loading = msg, m.now(), false
 		return nil

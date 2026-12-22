@@ -71,6 +71,7 @@ internal/tui/surfaces/editor/treeops.go 7
 internal/tui/surfaces/ideator/export.go 2
 internal/tui/surfaces/settings/settings.go 2
 internal/tui/surfaces/settings/suggest.go 3
+internal/tui/surfaces/workspace/receipts.go 1
 internal/tui/surfaces/workspace/tracepane.go 2
 internal/tui/surfaces/workspace/workspace.go 1
 internal/unread/unread.go 2

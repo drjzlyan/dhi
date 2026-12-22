@@ -495,6 +495,17 @@ func runTUI() (relaunch bool) {
 				appRef.OpenSettingsSection("SETUP")
 			}
 		},
+		Fresh: func() string {
+			if appRef == nil {
+				return ""
+			}
+			return appRef.FreshResults()
+		},
+		OpenCrew: func() {
+			if appRef != nil {
+				appRef.ShowCrew()
+			}
+		},
 	}))
 	// Settings → SETUP (F-108): every step, re-runnable, and a full reset.
 	settingsDeps.Setup = func() []kit.ChecklistItem { return checklist }

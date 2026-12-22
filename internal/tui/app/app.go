@@ -1003,6 +1003,16 @@ func (a *App) SelectProposal(id int) bool {
 	return false
 }
 
+// FreshResults names finished work you have not seen, "" for none (F-194).
+func (a *App) FreshResults() string {
+	for _, s := range a.surfaces {
+		if f, ok := s.(interface{ Fresh() string }); ok {
+			return f.Fresh()
+		}
+	}
+	return ""
+}
+
 // ShowCrew opens the Workspace on its live crew view (F-189): a click on
 // the presence chip, or ctrl+p.
 func (a *App) ShowCrew() bool {

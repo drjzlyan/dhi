@@ -37,8 +37,10 @@ type crewView struct {
 	frame   int
 	spend   crewSpendMsg
 	spendAt time.Time
-	loading bool // a ledger read is in flight
-	first   int  // first row drawn
+	loading bool      // a ledger read is in flight
+	first   int       // first row drawn
+	since   time.Time // F-194: results after this are new; fixed while CREW is open
+	seenTo  time.Time // newest result seen, as saved
 }
 
 type crewTickMsg struct{ gen int }
@@ -57,10 +59,12 @@ const (
 	crewAsking crewState = iota
 	crewWorking
 	crewIdle
+	crewDone // F-194: a finished card, listed under the agents
 )
 
 type crewRow struct {
-	agent  string
+	agent  string // the agent, or a finished card's key
+	done   *receipt
 	state  crewState
 	turn   live.Turn // zero when idle
 	queued int
@@ -122,6 +126,15 @@ func (m *Model) crewRows() []crewRow {
 	return out
 }
 
+// crewList is the agents, then their finished work.
+func (m *Model) crewList() []crewRow {
+	rows := m.crewRows()
+	for _, r := range m.finished(rows) {
+		rows = append(rows, crewRow{agent: r.key(), state: crewDone, done: &r})
+	}
+	return rows
+}
+
 func (m *Model) crewBusy() int {
 	n := 0
 	for _, r := range m.crewRows() {
@@ -133,8 +146,17 @@ func (m *Model) crewBusy() int {
 }
 
 // crewCursor finds the selected agent's row. Until you move, the cursor
-// rests on the top row, so whoever starts to need you is already selected.
-func (m *Model) crewCursor(rows []crewRow) int { return crewIndex(rows, m.live.sel) }
+// rests on the top row when it needs you, else on the first new result.
+func (m *Model) crewCursor(rows []crewRow) int {
+	if m.live.sel == "" && len(rows) > 0 && rows[0].state != crewAsking {
+		for i, r := range rows {
+			if r.done != nil && r.done.fresh {
+				return i
+			}
+		}
+	}
+	return crewIndex(rows, m.live.sel)
+}
 
 func crewIndex(rows []crewRow, agent string) int {
 	for i, r := range rows {
@@ -163,7 +185,10 @@ func (m *Model) TakeCmd() tea.Cmd {
 	m.live.ticking = true
 	m.live.gen++
 	m.live.seen = m.now()
-	return tea.Batch(m.crewTickCmd(), m.crewSpendCmd())
+	if m.live.seenTo.After(m.live.since) {
+		m.live.since = m.live.seenTo // a new visit: what the last one showed is no longer new
+	}
+	return tea.Batch(m.crewTickCmd(), m.crewSpendCmd(), m.markCrewSeen())
 }
 
 func (m *Model) crewTickCmd() tea.Cmd {
@@ -182,7 +207,7 @@ func (m *Model) onCrewTick(msg crewTickMsg) tea.Cmd {
 		return nil
 	}
 	m.live.frame++
-	return tea.Batch(m.crewTickCmd(), m.crewSpendCmd())
+	return tea.Batch(m.crewTickCmd(), m.crewSpendCmd(), m.markCrewSeen())
 }
 
 func (m *Model) crewSpendCmd() tea.Cmd {
@@ -219,7 +244,7 @@ func foldSpend(es []budget.Entry, now time.Time) crewSpendMsg {
 // ---- keys ----
 
 func (m *Model) crewKey(key string) bool {
-	rows := m.crewRows()
+	rows := m.crewList()
 	c := m.crewCursor(rows)
 	if m.live.sel == "" && m.live.drawn != "" {
 		c = crewIndex(rows, m.live.drawn) // the top row may have changed since the last frame
@@ -244,6 +269,9 @@ func (m *Model) crewKey(key string) bool {
 		return false
 	}
 	r := rows[c]
+	if r.done != nil {
+		return m.receiptKey(r.done, key)
+	}
 	if choice, ok := tools.DecideKeys[key]; ok && r.ask != nil {
 		// Answer the request you read, not one that took its place since.
 		if m.live.shown[r.agent] != r.ask.ID {
@@ -296,11 +324,14 @@ func (m *Model) openCrewChat(r crewRow) {
 }
 
 func (m *Model) crewHints() []string {
-	rows := m.crewRows()
+	rows := m.crewList()
 	if len(rows) == 0 {
 		return nil
 	}
 	r := rows[m.crewCursor(rows)]
+	if r.done != nil {
+		return m.receiptHints(r.done)
+	}
 	var out []string
 	if r.ask != nil {
 		out = append(out, "y yes", "n no", "o once", "a always here")
@@ -319,7 +350,7 @@ func (m *Model) crewHints() []string {
 
 func (m *Model) crewBody(w, h int) string {
 	m.live.seen = m.now()
-	rows := m.crewRows()
+	rows := m.crewList()
 	if len(rows) == 0 {
 		e := kit.EmptyState{Glyph: theme.GlyphSpark, Title: "No agents yet",
 			Why:    "Your crew shows here while it works: who is on what, for how long, at what cost, and who waits for you.",
@@ -342,7 +373,15 @@ func (m *Model) crewBody(w, h int) string {
 	bodyH := h - len(out)
 	var groups [][]string
 	for i, r := range rows {
-		groups = append(groups, m.crewRowLines(r, listW, i == cur))
+		if r.done == nil {
+			groups = append(groups, m.crewRowLines(r, listW, i == cur))
+			continue
+		}
+		g := []string{m.receiptLine(r.done, listW, i == cur)}
+		if i == 0 || rows[i-1].done == nil {
+			g = append([]string{"", theme.SectionHeader().Render("FINISHED")}, g...)
+		}
+		groups = append(groups, g)
 	}
 	// Window by row group, keeping the selected one whole.
 	first := clampInt(m.live.first, 0, len(rows)-1)
@@ -375,16 +414,19 @@ func (m *Model) crewBody(w, h int) string {
 		}
 	}
 	if sideW > 0 {
-		left = sideBySide(left, m.crewDetail(rows[cur], sideW-3, bodyH), listW, sideW, bodyH)
+		left = sideBySide(left, m.crewSide(rows[cur], sideW-3, bodyH), listW, sideW, bodyH)
 	}
 	return strings.Join(append(out, left...), "\n")
 }
 
 // crewSummary is the one-line answer to "how is it going?".
 func (m *Model) crewSummary(rows []crewRow, w int) string {
-	var ask, busy int
+	var ask, busy, fresh int
 	running := 0.0
 	for _, r := range rows {
+		if r.done != nil && r.done.fresh {
+			fresh++
+		}
 		switch r.state {
 		case crewAsking:
 			ask++
@@ -400,7 +442,10 @@ func (m *Model) crewSummary(rows []crewRow, w int) string {
 	if busy > 0 {
 		parts = append(parts, theme.Badge(theme.BadgeBusy).Render(fmt.Sprintf(" %s %d working ", m.crewSpin(), busy)))
 	}
-	if ask+busy == 0 {
+	if fresh > 0 {
+		parts = append(parts, theme.Badge(theme.BadgeInfo).Render(" "+kit.Count(fresh, "new result")+" "))
+	}
+	if ask+busy+fresh == 0 {
 		parts = append(parts, theme.TextDim().Render("everyone is free — write to anyone, or assign a card"))
 	}
 	if m.live.spend.runs > 0 || running > 0 {
@@ -513,6 +558,13 @@ func (m *Model) crewLast(agent string) string {
 		return s + " " + at + " ago"
 	}
 	return s + " just now"
+}
+
+func (m *Model) crewSide(r crewRow, w, h int) []string {
+	if r.done != nil {
+		return m.receiptDetail(r.done, w, h)
+	}
+	return m.crewDetail(r, w, h)
 }
 
 // crewDetail is the selected agent in full: the request with its answers,
