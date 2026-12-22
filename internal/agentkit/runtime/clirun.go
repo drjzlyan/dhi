@@ -909,6 +909,7 @@ func (r *Runtime) serveToolsFor(e *entry, trigger bus.Message, tt turnTools) *se
 			Sandbox:   r.cfg.Sandbox,
 			Approvals: r.cfg.Approvals,
 			Scopes:    r.agentScopes(e.m),
+			ReadOnly:  tt.readOnly,
 			HomeDir:   r.cfg.MCPHome,
 			Workspace: r.wsRoot(),
 			Auth:      r.cfg.MCPAuth,

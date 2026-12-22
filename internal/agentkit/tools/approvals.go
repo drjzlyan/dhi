@@ -53,6 +53,11 @@ func (ap *Approval) SecretName() string {
 	return n
 }
 
+// ReadOnlyMCP prefixes what a plan, review or ask turn's MCP calls ask
+// under (F-196): "mcp-read-only:" + tool. An "always" given to normal turns
+// does not answer for a read-only one, nor one tool's for another's.
+const ReadOnlyMCP = "mcp-read-only:"
+
 // AccessWrite prefixes a write-access scope: "write:" + absolute path.
 const AccessWrite = "write:"
 

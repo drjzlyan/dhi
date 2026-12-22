@@ -178,3 +178,88 @@ func TestDeniedScopeStopsAScript(t *testing.T) {
 		t.Errorf("out = %s, reached %d", out, len(s.got))
 	}
 }
+
+// F-196: in a plan, review or ask turn each MCP call asks, whatever the
+// agent's network scope or an earlier "always" on a normal turn says.
+func TestReadOnlyTurnsAskBeforeMCPCalls(t *testing.T) {
+	const refund, list = "refund", "list_orders"
+	for _, mode := range []string{MCPDirect, MCPCode} {
+		t.Run(mode, func(t *testing.T) {
+			h, s, _ := codeHarness(t, mode, nil, nil)
+			scout := h.rt.agents["scout"]
+			apr := h.rt.cfg.Approvals
+			dial := func(readOnly bool) mcp.Caller {
+				serve := h.rt.serveToolsFor(scout, bus.Message{Channel: "#general"}, turnTools{readOnly: readOnly})
+				t.Cleanup(serve.stop)
+				c, err := mcp.DialHTTP(context.Background(), serve.endpoint, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = c.Close() })
+				return c
+			}
+			// call uses one tool and answers its card with choice; it returns
+			// the card, nil when nothing asked.
+			call := func(c mcp.Caller, tool, choice string) (card *tools.Approval, out string, isErr bool) {
+				t.Helper()
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					if mode == MCPCode {
+						out, isErr, _ = c.CallTool(context.Background(), "mcp_execute", json.RawMessage(`{"code":"return await tools.shop.`+tool+`({})"}`))
+						return
+					}
+					out, isErr, _ = c.CallTool(context.Background(), "mcp__shop__"+tool, json.RawMessage(`{}`))
+				}()
+				for {
+					select {
+					case <-done:
+						return card, out, isErr
+					case <-time.After(5 * time.Millisecond):
+						for _, ap := range apr.List() {
+							card = ap
+							apr.Decide(ap, choice)
+						}
+					}
+				}
+			}
+
+			// An "always" from a normal turn, then the widest scope there is.
+			scout.m.Scopes = map[scopes.Scope]scopes.Effect{scopes.Network: scopes.Ask}
+			if card, _, isErr := call(dial(false), refund, "always"); card == nil || isErr {
+				t.Fatalf("a normal turn: card %v, isErr %v", card, isErr)
+			}
+			for _, ef := range []scopes.Effect{scopes.Ask, scopes.Auto} {
+				scout.m.Scopes = map[scopes.Scope]scopes.Effect{scopes.Network: ef}
+				before := len(s.got)
+				card, out, isErr := call(dial(true), refund, "no")
+				if card == nil || card.Target != "tool mcp__shop__"+refund || !strings.Contains(card.Reason, "read-only turn") {
+					t.Fatalf("network %s: card = %+v", ef, card)
+				}
+				if !isErr || len(s.got) != before {
+					t.Errorf("network %s: a refused call went through: %s", ef, out)
+				}
+			}
+			// Normal turns are as they were.
+			if card, _, isErr := call(dial(false), refund, "no"); card != nil || isErr {
+				t.Errorf("a normal turn on auto asked: %+v", card)
+			}
+			// "always" here is for this tool in read-only turns, and holds.
+			ro := dial(true)
+			if card, _, isErr := call(ro, list, "always"); card == nil || isErr {
+				t.Errorf("allowed: card %v, isErr %v", card, isErr)
+			}
+			if card, _, isErr := call(ro, list, "no"); card != nil || isErr {
+				t.Errorf("asked again after always: %+v", card)
+			}
+			if card, _, isErr := call(ro, refund, "no"); card == nil || !isErr {
+				t.Error("always for one tool answered for another")
+			}
+			// No access is still no access: nothing to ask.
+			scout.m.Scopes = map[scopes.Scope]scopes.Effect{scopes.Network: scopes.Deny}
+			if card, out, isErr := call(dial(true), refund, "yes"); card != nil || !isErr || !strings.Contains(out, "denied by capability scope") {
+				t.Errorf("deny: card %v, out %s", card, out)
+			}
+		})
+	}
+}

@@ -1184,3 +1184,4 @@ Tracker: `docs/gaps.md` (one checkbox per gap; that file is the source of truth)
 - [x] F-193 many MCP tools, two tool definitions (ADR-0053)
 - [x] F-194 what got done, and what to do next
 - [x] F-195 one look for selection, dialogs and paths
+- [x] F-196 read-only turns ask before MCP tools

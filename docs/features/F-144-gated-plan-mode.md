@@ -11,7 +11,8 @@ prompt, and nothing stopped the agent from writing before the human had seen it.
   MultiEdit, NotebookEdit, Bash, merged with the web denial) and codex (`--sandbox read-only`, no
   bypass flag). Live-verified in F-170 (claude 2.1.285, codex 0.162.1). Every other adapter carries a `ReadOnlyWhy`
   and is refused by name (ADR-0011).
-- DHI's own tools run at read scope only in these turns (`turnScopes`).
+- DHI's own tools run at read scope only in these turns (`turnScopes`). Connected MCP tools ask before
+  each call (F-196).
 - A read-only turn never resumes a CLI session.
 
 ## Behaviour
