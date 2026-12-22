@@ -31,6 +31,11 @@ type Tuning struct {
 	// value denies them, so a missing tuning never widens the surface.
 	AllowNativeWeb bool
 
+	// F-193: how connected MCP servers reach an agent: MCPDirect lists
+	// every tool, MCPCode serves search and execute, "" or "auto" picks
+	// by the size of the tool list.
+	MCPTools string
+
 	// F-074: save full prompts into run transcripts.
 	TracePrompts bool
 
@@ -40,6 +45,12 @@ type Tuning struct {
 	// F-081: the person the crew works for; zero = defaults, "the user".
 	Principal principal.Profile
 }
+
+// Values of Tuning.MCPTools (settings.Agents.MCPTools).
+const (
+	MCPDirect = "direct"
+	MCPCode   = "code"
+)
 
 // MemoryTuning mirrors settings.Memory (agentkit cannot import settings).
 type MemoryTuning struct {

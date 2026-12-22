@@ -35,9 +35,21 @@ func (h hooked) CallTool(ctx context.Context, name string, args json.RawMessage)
 	}
 	post := h.r.Fire(ctx, Input{Event: PostToolUse, Tool: name, ToolInput: args, ToolResponse: out})
 	if post.Context != "" {
-		out += "\n" + post.Context
+		if note, ok := ctx.Value(noteKey{}).(func(string)); ok {
+			note(post.Context)
+		} else {
+			out += "\n" + post.Context
+		}
 	}
 	return out, isErr, nil
+}
+
+type noteKey struct{}
+
+// WithNotes sends what hooks add after a call to note instead of
+// appending it to the reply, for a caller that parses the reply (F-193).
+func WithNotes(ctx context.Context, note func(string)) context.Context {
+	return context.WithValue(ctx, noteKey{}, note)
 }
 
 // NativeSettings renders the tool hooks (Pre/PostToolUse) of plugins in the

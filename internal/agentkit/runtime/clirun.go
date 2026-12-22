@@ -17,6 +17,7 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/budget"
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 	"github.com/drjzlyan/dhi/internal/agentkit/clirun"
+	"github.com/drjzlyan/dhi/internal/agentkit/codemode"
 	"github.com/drjzlyan/dhi/internal/agentkit/dhitools"
 	"github.com/drjzlyan/dhi/internal/agentkit/episode"
 	"github.com/drjzlyan/dhi/internal/agentkit/hooks"
@@ -114,6 +115,10 @@ func (r *Runtime) cliTurn(ctx context.Context, e *entry, trigger bus.Message, tl
 	hlog := &hookLog{}
 	hk := r.hookRunner(e, trigger, r.turnScopes(e, tt), hlog)
 	tt.hooks = hk
+	tt.step = func(tool string) { // F-193: a script's calls show like any other
+		r.liveEvent(ctx, clirun.StreamEvent{Kind: clirun.EventCommand, Detail: tool})
+		hlog.put(trace.Record{Kind: clirun.EventCommand, Detail: tool + " (from a script)"})
+	}
 	hooksConfig, dropHooksFile := r.nativeHooksFile(e, hk, trigger)
 	defer func() { dropHooksFile() }() // the file in force at the end (a failover swaps it)
 	serve := r.serveToolsFor(e, trigger, tt)
@@ -910,10 +915,11 @@ func (r *Runtime) serveToolsFor(e *entry, trigger bus.Message, tt turnTools) *se
 		})
 		cancel()
 		if len(bridge.Tools()) > 0 {
+			served := r.bridgeHandler(bridge, tt)
 			if handler == nil {
-				handler = bridge
+				handler = served
 			} else {
-				handler = compositeHandler{dhi: handler, bridge: bridge}
+				handler = compositeHandler{dhi: handler, bridge: served}
 			}
 		}
 	}
@@ -1072,6 +1078,23 @@ func (r *Runtime) toolDeps(e *entry, trigger bus.Message, tt turnTools, gate fun
 	}
 }
 
+// bridgeHandler serves the bridged tools themselves, or search and execute
+// over them (F-193, ADR-0053). In code mode the redaction and the plugin
+// hooks go round every call a script makes, in the order a direct call
+// gets them; the outer ones then see the script and its result. The CLI's
+// own hooks see only mcp_execute, so DHI fires all of them for these calls.
+func (r *Runtime) bridgeHandler(b *mcpbridge.Bridge, tt turnTools) mcp.Handler {
+	mode := r.tuning().MCPTools
+	if mode == MCPDirect || (mode != MCPCode && !codemode.Large(b.Tools())) {
+		return b
+	}
+	inner := b.Raw()
+	if r.cfg.Redact != nil {
+		inner = redactHandler{Handler: inner, redact: r.cfg.Redact}
+	}
+	return &codemode.Handler{Inner: hooks.Wrap(inner, tt.hooks.ForInner()), OnCall: tt.step}
+}
+
 // redactHandler scrubs known secret values from every tool result before
 // the agent reads it (F-088): a file, a command's output or an MCP reply
 // that echoes a secret reaches the model as ‹secret:NAME›.
@@ -1109,7 +1132,7 @@ func (c compositeHandler) Tools() []mcp.ToolInfo {
 }
 
 func (c compositeHandler) CallTool(ctx context.Context, name string, args json.RawMessage) (string, bool, error) {
-	if strings.HasPrefix(name, mcpbridge.ToolPrefix) && c.bridge != nil {
+	if (strings.HasPrefix(name, mcpbridge.ToolPrefix) || codemode.Serves(name)) && c.bridge != nil {
 		return c.bridge.CallTool(ctx, name, args)
 	}
 	if c.dhi != nil {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/drjzlyan/dhi/internal/agentkit/behavior"
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
+	"github.com/drjzlyan/dhi/internal/agentkit/clirun"
 	"github.com/drjzlyan/dhi/internal/agentkit/dhitools"
 	"github.com/drjzlyan/dhi/internal/agentkit/episode"
 	"github.com/drjzlyan/dhi/internal/agentkit/live"
@@ -92,6 +93,9 @@ func (r *Runtime) ReadOnlyTurn(ctx context.Context, agentID string, trigger bus.
 	}
 	serve := r.serveToolsFor(e, trigger, turnTools{
 		plan: seam, readOnly: true, memberRoots: r.memberRoots(task), task: task.Slug,
+		step: func(tool string) {
+			r.liveEvent(ctx, clirun.StreamEvent{Kind: clirun.EventCommand, Detail: tool})
+		},
 	})
 	if serve == nil && mode == behavior.ModePlan {
 		return refuse("/plan needs DHI's plan_update tool and %s cannot be given DHI's tools in this workspace; nothing was started", e.cli.Name)

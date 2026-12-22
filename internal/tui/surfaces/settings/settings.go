@@ -593,6 +593,7 @@ const (
 	rowResume
 	rowAutonomy
 	rowNativeWeb
+	rowMCPTools
 	rowMaxTurns
 	rowMaxIter
 	rowStall
@@ -791,6 +792,9 @@ func (m *Model) cycle(dir int) {
 	case rowNativeWeb:
 		m.cfg.Agents.NativeWeb = cycleString(m.cfg.Agents.NativeWeb,
 			[]string{settings.WebDeny, settings.WebAllow}, dir)
+	case rowMCPTools:
+		m.cfg.Agents.MCPTools = cycleString(m.cfg.Agents.MCPTools,
+			[]string{settings.MCPAuto, settings.MCPDirect, settings.MCPCode}, dir)
 	case rowMaxTurns:
 		m.cfg.Agents.MaxTurns = cycleNum(m.cfg.Agents.MaxTurns, maxTurnPresets, dir)
 	case rowMaxIter:
@@ -1837,6 +1841,7 @@ func (m *Model) configView(w, budget int) []string {
 	add(rowResume, "agents.resume", boolValue(m.cfg.Agents.Resume))
 	add(rowAutonomy, "agents.autonomy", autonomyValue(m.cfg.Agents.Autonomy))
 	add(rowNativeWeb, "agents.native_web", nativeWebValue(m.cfg.Agents.NativeWeb))
+	add(rowMCPTools, "agents.mcp_tools", mcpToolsValue(m.cfg.Agents.MCPTools))
 	add(rowMaxTurns, "agents.max_turns", orMuted(m.cfg.Agents.MaxTurns == 0, "CLI default", itoa(m.cfg.Agents.MaxTurns)))
 	add(rowMaxIter, "agents.max_iterations", itoa(m.cfg.Agents.MaxIterations))
 	add(rowStall, "agents.stall_seconds", orMuted(m.cfg.Agents.StallSeconds == 0, "off", stallText(m.cfg.Agents.StallSeconds)))
@@ -1899,6 +1904,17 @@ func nativeWebValue(mode string) string {
 		out += theme.TextMuted().Render(" · cannot restrict " + strings.Join(no, ", "))
 	}
 	return out
+}
+
+// mcpToolsValue says what the setting does (F-193).
+func mcpToolsValue(mode string) string {
+	switch mode {
+	case settings.MCPDirect:
+		return "direct — agents see every tool of every server"
+	case settings.MCPCode:
+		return "code — agents search, then run one script"
+	}
+	return "auto" + theme.TextMuted().Render(" · search and script when the tool list is large")
 }
 
 // stallText renders the watchdog window ("15m", "90s").
@@ -2090,7 +2106,7 @@ var settingLabels = map[string]string{
 	"conventions.commit.format": "commit format", "conventions.commit.co_author": "co-author trailer",
 	"conventions.copyright": "copyright header", "conventions.copyright.license": "license",
 	"conventions.commit.max_subject": "commit subject limit",
-	"engine":                         "default coding CLI", "agents.resume": "resume CLI sessions", "agents.autonomy": "autonomy", "agents.native_web": "CLI web tools",
+	"engine":                         "default coding CLI", "agents.resume": "resume CLI sessions", "agents.autonomy": "autonomy", "agents.native_web": "CLI web tools", "agents.mcp_tools": "MCP tools",
 	"agents.max_turns": "CLI turns per run", "agents.max_iterations": "verify → fix rounds",
 	"agents.stall_seconds": "stall watchdog", "agents.reflect": "learn from turns",
 	"agents.reflect_model": "reflection model", "agents.trace_prompts": "save full prompts",

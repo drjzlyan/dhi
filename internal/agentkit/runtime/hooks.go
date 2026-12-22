@@ -29,9 +29,16 @@ func (l *hookLog) add(rec hooks.Record) {
 	if l == nil {
 		return
 	}
+	l.put(trace.Record{Kind: "hook", Detail: rec.String()})
+}
+
+// put adds a record of something at DHI's tool boundary the CLI's own
+// stream does not show.
+func (l *hookLog) put(rec trace.Record) {
+	rec.At = time.Now().UTC()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.recs = append(l.recs, trace.Record{Kind: "hook", Detail: rec.String(), At: time.Now().UTC()})
+	l.recs = append(l.recs, rec)
 }
 
 // drain returns the records since the last drain: each attempt's saved

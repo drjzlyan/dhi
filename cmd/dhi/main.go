@@ -30,6 +30,7 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/budget"
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 	"github.com/drjzlyan/dhi/internal/agentkit/clirun"
+	"github.com/drjzlyan/dhi/internal/agentkit/codemode"
 	"github.com/drjzlyan/dhi/internal/agentkit/crew"
 	"github.com/drjzlyan/dhi/internal/agentkit/dhitools"
 	"github.com/drjzlyan/dhi/internal/agentkit/episode"
@@ -91,6 +92,10 @@ func main() {
 	// subcommand: the link in DHI's private temp folder names the binary.
 	if editshim.IsShim(os.Args[0]) {
 		os.Exit(editshim.RunShim(os.Args[1:], os.Getenv, func(s string) { fmt.Fprintln(os.Stderr, s) }))
+	}
+	// F-193: started to run one agent script, with nothing but a pipe.
+	if codemode.IsWorker(os.Args[0]) {
+		os.Exit(codemode.Worker(os.Stdin, os.Stdout))
 	}
 	// F-090/F-091: your own instructions, skills and registry, read in
 	// every workspace.
@@ -1621,6 +1626,7 @@ func liveTuning(userCfg, wsCfg string, boot settings.Config, identityFn gitcore.
 			Resume:         c.Agents.Resume,
 			Autonomy:       c.Agents.Autonomy,
 			AllowNativeWeb: c.Agents.NativeWeb == settings.WebAllow,
+			MCPTools:       c.Agents.MCPTools,
 			MaxIterations:  c.Agents.MaxIterations,
 			Stall:          time.Duration(c.Agents.StallSeconds) * time.Second,
 			Reflect:        c.Agents.Reflect,

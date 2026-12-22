@@ -224,6 +224,7 @@ type turnTools struct {
 	access         func(ctx context.Context, kind, target, reason string) (string, error)                                    // permission_request seam (F-087); nil = none
 	readOnly       bool                                                                                                      // F-144: DHI's tools keep read scope only
 	hooks          *hooks.Runner                                                                                             // F-179: plugin hooks around served tool calls; nil = none
+	step           func(tool string)                                                                                         // F-193: hears each call a script makes; nil = none
 }
 
 // turnScopes is the capability set a turn's served tools run under: the
