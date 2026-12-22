@@ -766,6 +766,10 @@ func runTUI() (relaunch bool) {
 			describing = false
 			return nil
 		}})
+		a.AddCommand(surfaces.Command{Group: "Team", Title: "Recommend skills for this project", Run: func() tea.Cmd {
+			a.ShowSuggestions()
+			return nil
+		}})
 	}
 	// A tool installed in another terminal, or a changed shell profile,
 	// reaches DHI without a restart (F-109).

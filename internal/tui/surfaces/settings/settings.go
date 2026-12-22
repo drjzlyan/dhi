@@ -111,9 +111,10 @@ var _ surfaces.Surface = (*Model)(nil)
 type settingsEvent struct {
 	msg   string
 	err   string
-	title string    // when lines is set: a display dialog title
-	lines []string  // when set: open a display dialog with these lines
-	ext   *extEvent // an install fetch finished (SKILLS / INTEGRATIONS)
+	title string        // when lines is set: a display dialog title
+	lines []string      // when set: open a display dialog with these lines
+	ext   *extEvent     // an install fetch finished (SKILLS / INTEGRATIONS)
+	sug   *suggestEvent // what this project could use (F-191)
 	ident *identEvent
 	skill *skillEvent
 }
@@ -337,7 +338,7 @@ func (m *Model) Commands() []surfaces.Command {
 	for s := sectionID(0); s < secCount; s++ {
 		s := s
 		out = append(out, surfaces.Command{Group: "Settings", Title: "Go to " + s.label(), Hint: "[ ]", Run: func() tea.Cmd {
-			m.sec = s
+			m.openSection(s)
 			return nil
 		}})
 	}
@@ -370,6 +371,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		switch {
 		case ev.ext != nil:
 			m.onExtEvent(*ev.ext)
+			return m.listen()
+		case ev.sug != nil:
+			m.onSuggestions(*ev.sug)
 			return m.listen()
 		case ev.ident != nil:
 			m.onIdentEvent(*ev.ident)
@@ -419,10 +423,10 @@ func (m *Model) HandleKey(key string) bool {
 	}
 	switch key {
 	case "[":
-		m.sec = (m.sec - 1 + secCount) % secCount
+		m.openSection((m.sec - 1 + secCount) % secCount)
 		return true
 	case "]":
-		m.sec = (m.sec + 1) % secCount
+		m.openSection((m.sec + 1) % secCount)
 		return true
 	case "ctrl+s":
 		m.applyAndPersist()
@@ -1531,7 +1535,7 @@ func (m *Model) Click(x, y int) bool {
 	}
 	rail := &kit.Rail{Rows: m.railRows(), Active: int(m.sec), Width: railW, Height: maxInt(m.height, 10)}
 	if i, ok := rail.RowAt(y); ok {
-		m.sec = sectionID(i)
+		m.openSection(sectionID(i))
 		return true
 	}
 	return false
@@ -1708,7 +1712,11 @@ func (m *Model) sectionHints() []string {
 	case secTeams:
 		sec = []string{"a add by role", "n new", "e edit", "x delete"}
 	case secSkills:
-		sec = []string{"i install", "g give to bots", "a new bot with it", "w write one", "s allow scripts", "x remove", "v view"}
+		if m.extState.sug.focus {
+			sec = []string{"enter give or install it", "x not for us", "v why", "f look for more", "i install another"}
+			break
+		}
+		sec = []string{"i install", "f find for this project", "g give to bots", "a new bot with it", "w write one", "s allow scripts", "x remove", "v view"}
 	case secStandards:
 		sec = []string{"u yours", "w workspace", "t team", "g agent", "v preview"}
 	case secConventions:

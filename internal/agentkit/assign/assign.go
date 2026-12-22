@@ -115,15 +115,18 @@ func Recommend(item Item, roster []*manifest.Agent, lib *library.Store, o *org.O
 	}
 	var out []Pick
 	for _, a := range roster {
-		score, reasons := 0, []string{}
+		score, reasons, does := 0, []string{}, []string{}
 		for _, t := range hit {
 			for _, r := range t.roles {
 				if a.Role == r {
 					score += 3
-					reasons = append(reasons, a.Role+" works with "+t.name)
+					does = append(does, t.name)
 					break
 				}
 			}
+		}
+		if len(does) > 0 {
+			reasons = append(reasons, a.Role+" works with "+strings.Join(does, ", "))
 		}
 		profile := map[string]bool{}
 		for _, w := range words(agentText(a, lib)) {

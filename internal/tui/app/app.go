@@ -1015,6 +1015,18 @@ func (a *App) ShowCrew() bool {
 	return false
 }
 
+// ShowSuggestions switches to Settings → SKILLS on what this project
+// could use (F-191); false when no surface has that.
+func (a *App) ShowSuggestions() bool {
+	for i, s := range a.surfaces {
+		if c, ok := s.(interface{ ShowSuggestions() bool }); ok && c.ShowSuggestions() {
+			a.selectSurface(i)
+			return true
+		}
+	}
+	return false
+}
+
 // attentionCount sums the open attention items across surfaces (F-016
 // statusline !N segment; recomputed on demand — items resolve out of the
 // count the frame their home surface flips them).

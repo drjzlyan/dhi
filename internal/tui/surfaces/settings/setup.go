@@ -66,7 +66,7 @@ func (m *Model) resetSetupConfirmed() {
 func (m *Model) GoToSection(label string) bool {
 	for s := sectionID(0); s < secCount; s++ {
 		if s.label() == label {
-			m.sec = s
+			m.openSection(s)
 			return true
 		}
 	}
