@@ -66,8 +66,12 @@ type Deps struct {
 	Sandbox   sandbox.Sandbox
 	Approvals *tools.Approvals
 	Scopes    scopes.Set
-	Dial      Dialer // nil = DialDefault
-	Lookup    Lookup // nil = LookupFor(Workspace)
+	// ReadOnly marks a plan, review or ask turn (F-196): every call asks,
+	// even with network on auto, because DHI cannot tell which of a
+	// server's tools only read. A denied scope stays denied.
+	ReadOnly bool
+	Dial     Dialer // nil = DialDefault
+	Lookup   Lookup // nil = LookupFor(Workspace)
 	// Workspace is the root whose own secrets come before the global
 	// ones (F-104): a secret saved "for this workspace" reaches its
 	// servers.
@@ -206,15 +210,20 @@ func (b *Bridge) call(ctx context.Context, name string, args []byte) (out string
 		set = scopes.Default()
 	}
 	sc := scopes.ToolScope(name)
-	switch set.EffectFor(sc) {
+	effect, grant, reason := set.EffectFor(sc), string(sc), "agent-requested MCP tool ("+slug+")"
+	if b.deps.ReadOnly && effect != scopes.Deny {
+		effect, grant = scopes.Ask, tools.ReadOnlyNetwork
+		reason = "read-only turn, and this " + slug + " tool may change things"
+	}
+	switch effect {
 	case scopes.Deny:
 		return "tool " + name + " denied by capability scope (" + string(sc) + ")", true, false, nil
 	case scopes.Ask:
 		if b.deps.Approvals == nil {
 			return "tool " + name + " unavailable: approvals queue not configured", true, false, nil
 		}
-		if err := b.deps.Approvals.AskScope(ctx, agentID(b.deps.Agent), string(sc),
-			sandbox.OpExec, "tool "+name, "agent-requested MCP tool ("+slug+")"); err != nil {
+		if err := b.deps.Approvals.AskScope(ctx, agentID(b.deps.Agent), grant,
+			sandbox.OpExec, "tool "+name, reason); err != nil {
 			return err.Error(), true, false, nil
 		}
 	}

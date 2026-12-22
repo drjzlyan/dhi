@@ -53,6 +53,11 @@ func (ap *Approval) SecretName() string {
 	return n
 }
 
+// ReadOnlyNetwork is what a plan, review or ask turn's MCP calls ask under
+// (F-196): its own scope, so an "always" given to normal turns does not
+// answer for a read-only one, nor the other way round.
+const ReadOnlyNetwork = "network:read-only"
+
 // AccessWrite prefixes a write-access scope: "write:" + absolute path.
 const AccessWrite = "write:"
 

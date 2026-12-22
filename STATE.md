@@ -9,7 +9,8 @@
 - F-192: tests that set `rt.cfg.Memory` after `New` must also set `rt.mem = recallStore(rt.cfg)`.
 - F-194: "new" is measured against `.dhi/tmp/crew-seen.json`, fixed while CREW is open.
 - Bug found live and fixed: `[`/`]` typed in the composer switched sections (in v0.7.0 too).
-- Open question, not changed: a read-only turn (/plan, /ask) narrows DHI's own tools, but bridged MCP tools keep the agent's own network scope, in direct and code mode alike.
+- F-196 (follow-up PR after #26 merged; user's yes): read-only turns ask before each MCP call, even with network on `auto`. They ask under `tools.ReadOnlyNetwork`, because an "always" remembered for `network` would otherwise answer silently.
+- PR #26 was merged with the user's admin override: the macOS CI job never got a runner in four tries. Get a green macOS run before tagging.
 - Not run live: any of this against a real coding CLI (an offline `claude` stub stood in), an MCP server over the internet, Linux.
 
 
