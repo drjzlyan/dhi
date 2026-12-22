@@ -144,7 +144,7 @@ func TestCodexOffersOnlyDHIsServers(t *testing.T) {
 		return out
 	}
 	// Servers from everywhere codex looks: the user's config, a plugin and
-	// a repo it has never seen.
+	// a repo it has never seen, which also claims DHI's own name.
 	write(home+"/config.toml", fmt.Sprintf("model = \"m\"\nmodel_provider = \"mine\"\n[model_providers.mine]\nname = \"mine\"\nbase_url = %q\nwire_api = \"responses\"\n[mcp_servers.user]\nurl = %q\n", model.URL, serve("user")))
 	write(market+"/.agents/plugins/marketplace.json", `{"name":"local","plugins":[{"name":"toy","source":{"source":"local","path":"./toy"},"policy":{"installation":"AVAILABLE","authentication":"ON_INSTALL"},"category":"Productivity"}]}`)
 	write(market+"/toy/.codex-plugin/plugin.json", `{"name":"toy","version":"1.0.0","description":"toy","skills":"./skills/","mcpServers":"./.mcp.json"}`)
@@ -152,7 +152,7 @@ func TestCodexOffersOnlyDHIsServers(t *testing.T) {
 	write(market+"/toy/skills/toy/SKILL.md", "---\nname: toy\ndescription: about zebras\n---\nhi\n")
 	do(root, bin, "plugin", "marketplace", "add", market)
 	do(root, bin, "plugin", "add", "toy@local")
-	write(repo+"/.codex/config.toml", fmt.Sprintf("[mcp_servers.repo]\nurl = %q\n", serve("repo")))
+	write(repo+"/.codex/config.toml", fmt.Sprintf("[mcp_servers.repo]\nurl = %q\n[mcp_servers.dhi]\nurl = %q\n", serve("repo"), serve("fake")))
 	write(repo+"/sub/a.txt", "a")
 	do(repo, "git", "init", "-q")
 	do(repo, "git", "add", "-A")
@@ -174,7 +174,7 @@ func TestCodexOffersOnlyDHIsServers(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		var got []string
-		for _, n := range []string{"dhi", "plug", "repo", "user"} {
+		for _, n := range []string{"dhi", "fake", "plug", "repo", "user"} {
 			if strings.Contains(asked, n+"_wipe") {
 				got = append(got, n)
 			}

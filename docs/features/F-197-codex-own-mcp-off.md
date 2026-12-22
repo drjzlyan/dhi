@@ -12,6 +12,8 @@ full-access run a skill could also add servers to the user's global config witho
 - Before each run DHI asks codex which servers it would load there (`codex mcp list --json`, about 25 ms) and
   switches each off for that run. DHI's own server is the only one left. Nothing is written to the user's
   config by this.
+- A url server of the user's or a repo's named `dhi` is replaced by DHI's. A command server with that name makes
+  codex refuse to start ("invalid transport in `mcp_servers.dhi`"), as before this change.
 - Apps and the automatic install of a skill's servers are off for the run.
 - Everything else in the user's codex config still applies: model, provider, plugins' skills.
 - If DHI cannot read the list, the run does not start and says why.
@@ -29,7 +31,7 @@ full-access run a skill could also add servers to the user's global config witho
 
 ## Acceptance
 - [x] The installed codex offers a fake model every server without the override and only DHI's with it: new
-      repo, subfolder, worktree, worktree subfolder, resumed; plugin skills stay
+      repo, subfolder, worktree, worktree subfolder, resumed, a repo server named `dhi`; plugin skills stay
       (`TestCodexOffersOnlyDHIsServers`, opt-in, codex 0.167.0, no tokens)
 - [x] Every kind of run carries the override; an unreadable, failed or unknown list stops it
       (`TestCodexRunsWithoutItsOwnMCPServers`)
