@@ -392,7 +392,7 @@ func (m *Model) Commands() []surfaces.Command {
 // board filter and the channel composer/search/reaction picker all take
 // plain keys (digits, "?", tab) as text.
 func (m *Model) CapturesInput() bool {
-	if m.form.kind != fNone || m.boardFilterEdit || m.assign != nil {
+	if m.form.kind != fNone || m.boardFilterEdit || m.assign != nil || (m.trace != nil && m.trace.searching) {
 		return true
 	}
 	return m.sec == secChannels && m.pane != nil && m.pane.capturing()
@@ -758,13 +758,12 @@ func (m *Model) sectionKey(key string) bool {
 	// Run-replay pane (F-014/F-026): modal until esc, or a section
 	// switch which CLOSES it first (a hidden replay must not keep
 	// owning keys while the board renders beneath it).
+	typing := m.CapturesInput() // brackets are text there, as in a[0]
 	if m.trace != nil {
-		switch key {
-		case "[", "]":
-			m.trace = nil // a section switch closes the trace first
-		default:
+		if typing || (key != "[" && key != "]") {
 			return m.traceKey(key)
 		}
+		m.trace = nil // a section switch closes the trace first
 	}
 	if m.replay != nil {
 		switch key {
@@ -783,11 +782,12 @@ func (m *Model) sectionKey(key string) bool {
 		return m.replay.Key(key, m)
 	}
 
-	switch key {
-	case "[":
+	switch {
+	case typing:
+	case key == "[":
 		m.sec = (m.sec - 1 + secCount) % secCount
 		return true
-	case "]":
+	case key == "]":
 		m.sec = (m.sec + 1) % secCount
 		return true
 	}
