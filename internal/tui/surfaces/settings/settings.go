@@ -2026,8 +2026,8 @@ func (m *Model) grantsView() []string {
 		if p, ok := strings.CutPrefix(g.Scope, tools.AccessExec); ok {
 			what = "run from " + p
 		}
-		if g.Scope == tools.ReadOnlyNetwork {
-			what = "MCP tools in read-only turns"
+		if p, ok := strings.CutPrefix(g.Scope, tools.ReadOnlyMCP); ok {
+			what = p + " in read-only turns"
 		}
 		where := map[tools.Layer]string{tools.LayerOnce: "this session", tools.LayerWorkspace: "this workspace", tools.LayerEverywhere: "every workspace"}[g.Layer]
 		line := padTo(g.Agent, 12) + padTo(what, 34)

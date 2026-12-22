@@ -348,8 +348,8 @@ func TestAgentsGrantsListAndRevoke(t *testing.T) {
 // F-196: the answer remembered for read-only turns says what it covers.
 func TestReadOnlyGrantHasAPlainName(t *testing.T) {
 	m, _, _, _ := agentSurface(t)
-	m.d.Grants = &fakeGrants{gs: []tools.Grant{{Agent: "scout", Scope: tools.ReadOnlyNetwork, Layer: tools.LayerWorkspace}}}
-	if v := ansi.Strip(strings.Join(m.grantsView(), "\n")); !strings.Contains(v, "MCP tools in read-only turns") || strings.Contains(v, tools.ReadOnlyNetwork) {
+	m.d.Grants = &fakeGrants{gs: []tools.Grant{{Agent: "scout", Scope: tools.ReadOnlyMCP + "mcp__shop__list_orders", Layer: tools.LayerWorkspace}}}
+	if v := ansi.Strip(strings.Join(m.grantsView(), "\n")); !strings.Contains(v, "mcp__shop__list_orders in read-only turns") || strings.Contains(v, tools.ReadOnlyMCP) {
 		t.Errorf("view:\n%s", v)
 	}
 }

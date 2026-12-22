@@ -182,7 +182,7 @@ func TestDeniedScopeStopsAScript(t *testing.T) {
 // F-196: in a plan, review or ask turn each MCP call asks, whatever the
 // agent's network scope or an earlier "always" on a normal turn says.
 func TestReadOnlyTurnsAskBeforeMCPCalls(t *testing.T) {
-	const refund = "mcp__shop__refund"
+	const refund, list = "refund", "list_orders"
 	for _, mode := range []string{MCPDirect, MCPCode} {
 		t.Run(mode, func(t *testing.T) {
 			h, s, _ := codeHarness(t, mode, nil, nil)
@@ -198,18 +198,18 @@ func TestReadOnlyTurnsAskBeforeMCPCalls(t *testing.T) {
 				t.Cleanup(func() { _ = c.Close() })
 				return c
 			}
-			// call refunds once and answers its card with choice; it returns
+			// call uses one tool and answers its card with choice; it returns
 			// the card, nil when nothing asked.
-			call := func(c mcp.Caller, choice string) (card *tools.Approval, out string, isErr bool) {
+			call := func(c mcp.Caller, tool, choice string) (card *tools.Approval, out string, isErr bool) {
 				t.Helper()
 				done := make(chan struct{})
 				go func() {
 					defer close(done)
 					if mode == MCPCode {
-						out, isErr, _ = c.CallTool(context.Background(), "mcp_execute", json.RawMessage(`{"code":"return await tools.shop.refund({})"}`))
+						out, isErr, _ = c.CallTool(context.Background(), "mcp_execute", json.RawMessage(`{"code":"return await tools.shop.`+tool+`({})"}`))
 						return
 					}
-					out, isErr, _ = c.CallTool(context.Background(), refund, json.RawMessage(`{}`))
+					out, isErr, _ = c.CallTool(context.Background(), "mcp__shop__"+tool, json.RawMessage(`{}`))
 				}()
 				for {
 					select {
@@ -226,14 +226,14 @@ func TestReadOnlyTurnsAskBeforeMCPCalls(t *testing.T) {
 
 			// An "always" from a normal turn, then the widest scope there is.
 			scout.m.Scopes = map[scopes.Scope]scopes.Effect{scopes.Network: scopes.Ask}
-			if card, _, isErr := call(dial(false), "always"); card == nil || isErr {
+			if card, _, isErr := call(dial(false), refund, "always"); card == nil || isErr {
 				t.Fatalf("a normal turn: card %v, isErr %v", card, isErr)
 			}
 			for _, ef := range []scopes.Effect{scopes.Ask, scopes.Auto} {
 				scout.m.Scopes = map[scopes.Scope]scopes.Effect{scopes.Network: ef}
 				before := len(s.got)
-				card, out, isErr := call(dial(true), "no")
-				if card == nil || card.Target != "tool "+refund || !strings.Contains(card.Reason, "read-only turn") {
+				card, out, isErr := call(dial(true), refund, "no")
+				if card == nil || card.Target != "tool mcp__shop__"+refund || !strings.Contains(card.Reason, "read-only turn") {
 					t.Fatalf("network %s: card = %+v", ef, card)
 				}
 				if !isErr || len(s.got) != before {
@@ -241,20 +241,23 @@ func TestReadOnlyTurnsAskBeforeMCPCalls(t *testing.T) {
 				}
 			}
 			// Normal turns are as they were.
-			if card, _, isErr := call(dial(false), "no"); card != nil || isErr {
+			if card, _, isErr := call(dial(false), refund, "no"); card != nil || isErr {
 				t.Errorf("a normal turn on auto asked: %+v", card)
 			}
-			// "always" here is for read-only turns, and holds for them.
+			// "always" here is for this tool in read-only turns, and holds.
 			ro := dial(true)
-			if card, _, isErr := call(ro, "always"); card == nil || isErr {
+			if card, _, isErr := call(ro, list, "always"); card == nil || isErr {
 				t.Errorf("allowed: card %v, isErr %v", card, isErr)
 			}
-			if card, _, isErr := call(ro, "no"); card != nil || isErr {
+			if card, _, isErr := call(ro, list, "no"); card != nil || isErr {
 				t.Errorf("asked again after always: %+v", card)
+			}
+			if card, _, isErr := call(ro, refund, "no"); card == nil || !isErr {
+				t.Error("always for one tool answered for another")
 			}
 			// No access is still no access: nothing to ask.
 			scout.m.Scopes = map[scopes.Scope]scopes.Effect{scopes.Network: scopes.Deny}
-			if card, out, isErr := call(dial(true), "yes"); card != nil || !isErr || !strings.Contains(out, "denied by capability scope") {
+			if card, out, isErr := call(dial(true), refund, "yes"); card != nil || !isErr || !strings.Contains(out, "denied by capability scope") {
 				t.Errorf("deny: card %v, out %s", card, out)
 			}
 		})

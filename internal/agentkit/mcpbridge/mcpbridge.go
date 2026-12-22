@@ -212,7 +212,7 @@ func (b *Bridge) call(ctx context.Context, name string, args []byte) (out string
 	sc := scopes.ToolScope(name)
 	effect, grant, reason := set.EffectFor(sc), string(sc), "agent-requested MCP tool ("+slug+")"
 	if b.deps.ReadOnly && effect != scopes.Deny {
-		effect, grant = scopes.Ask, tools.ReadOnlyNetwork
+		effect, grant = scopes.Ask, tools.ReadOnlyMCP+name
 		reason = "read-only turn, and this " + slug + " tool may change things"
 	}
 	switch effect {

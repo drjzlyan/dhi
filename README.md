@@ -183,7 +183,8 @@ DHI uses the formats every coding agent reads, so nothing is DHI-only:
 - **MCP servers** use the standard `mcpServers` JSON (`.dhi/mcp.json`). Add the vendors' official
   plugins from Settings → INTEGRATIONS, a server by URL, or paste a config snippet.
 - **Many MCP tools stay cheap**: when connected servers list a lot of tools, agents get a search tool and a
-  script tool instead of every definition. Each call a script makes still asks for your approval by name.
+  script tool instead of every definition. Each call a script makes follows the same approval rules as a
+  direct one. In `/plan`, `/review` and `/ask` every MCP tool asks until you allow it for those turns.
 - **Sign in, nothing else.** For servers that use OAuth (Atlassian, Slack, Linear, Notion, …) DHI
   opens the vendor's login page the first time a bot needs it. No app to register, no API key.
 - **Who gets what.** Every install ends by choosing the bots: DHI recommends the ones whose role
