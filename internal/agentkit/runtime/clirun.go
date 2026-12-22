@@ -537,6 +537,11 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 		return run, nil
 	}
 	ownMCPOff, err := r.ownMCPOff(ctx, e, trigger, workdir)
+	if err != nil && ctx.Err() != nil { // stopped or timed out: not the list's fault
+		run.Status = tasks.RunError
+		run.Error = ctx.Err().Error()
+		return run, nil
+	}
 	if err != nil {
 		run.Status = tasks.RunError
 		run.Error = fmt.Sprintf("%s: cannot switch off the MCP servers from its own config (%v); not starting, because their tools would skip DHI's approvals", e.cli.Name, err)

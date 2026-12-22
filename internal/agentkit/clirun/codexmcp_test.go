@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -110,8 +111,13 @@ func TestCodexOffersOnlyDHIsServers(t *testing.T) {
 		}
 	}))
 	defer model.Close()
+	var hits atomic.Int64
 	serve := func(name string) string {
-		s := httptest.NewServer(mcp.HTTPHandler(oneTool(name)))
+		h := mcp.HTTPHandler(oneTool(name))
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hits.Add(1)
+			h.ServeHTTP(w, r)
+		}))
 		t.Cleanup(s.Close)
 		return s.URL + "/mcp"
 	}
@@ -166,8 +172,15 @@ func TestCodexOffersOnlyDHIsServers(t *testing.T) {
 		write(home+"/config.toml", string(clean)) // codex notes each folder it trusts
 		in := RunInput{Prompt: "hi", Workdir: dir, MCPURL: dhi, Resume: resume}
 		if gate {
-			if in.OwnMCPOff, err = Codex.OwnMCPOff(do(dir, bin, Codex.ListOwnMCP(dir)...)); err != nil {
+			was := env
+			env = append(slices.Clone(env), NoNetworkEnv...)
+			before := hits.Load()
+			in.OwnMCPOff, err = Codex.OwnMCPOff(do(dir, bin, Codex.ListOwnMCP(dir)...))
+			if env = was; err != nil {
 				t.Fatal(err)
+			}
+			if n := hits.Load() - before; n != 0 {
+				t.Errorf("%s: listing contacted the servers %d times", dir, n)
 			}
 		}
 		out := do(dir, bin, Codex.BuildArgs(in)...)
@@ -204,5 +217,13 @@ func TestCodexOffersOnlyDHIsServers(t *testing.T) {
 	}
 	if got, _ := offered(root+"/tree/sub", id, true); got != "dhi" {
 		t.Errorf("resumed: offered %q", got)
+	}
+}
+
+func TestClaudeIsAlwaysStrictAboutMCP(t *testing.T) {
+	for _, cfg := range []string{"", "/tmp/mcp.json"} {
+		if args := Claude.BuildArgs(RunInput{Prompt: "p", Workdir: "/w", MCPConfig: cfg}); !slices.Contains(args, "--strict-mcp-config") || slices.Contains(args, "--mcp-config") != (cfg != "") {
+			t.Errorf("config %q: %v", cfg, args)
+		}
 	}
 }

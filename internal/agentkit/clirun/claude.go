@@ -140,8 +140,10 @@ func claudeMCPConfigFile(endpoint string) string {
 }
 
 func claudeMCPArgs(configPath, _ string) []string {
+	// Strict without a config too (F-197): a one-shot run without DHI's
+	// tools must not load the user's own servers.
 	if configPath == "" {
-		return nil
+		return []string{"--strict-mcp-config"}
 	}
 	return []string{"--mcp-config", configPath, "--strict-mcp-config"}
 }

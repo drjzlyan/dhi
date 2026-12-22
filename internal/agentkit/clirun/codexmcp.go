@@ -17,7 +17,9 @@ import (
 // trusts a folder it has not seen and then reads its .codex/config.toml,
 // while `mcp list` leaves an untrusted folder's servers out; trust hangs on
 // the repo root. The list is therefore taken as if workdir and every folder
-// above it were trusted. Nothing is written and no server starts.
+// above it were trusted. Nothing is
+// written and no command server starts; url servers would be contacted, so
+// the runtime runs it without a network.
 func codexListOwnMCP(workdir string) []string {
 	dirs := []string{filepath.Clean(workdir)}
 	if real, err := filepath.EvalSymlinks(workdir); err == nil && real != dirs[0] {
@@ -32,6 +34,15 @@ func codexListOwnMCP(workdir string) []string {
 		}
 	}
 	return []string{"mcp", "list", "--json", "-c", "projects={" + strings.Join(trust, ",") + "}"}
+}
+
+// NoNetworkEnv keeps the listing local. Codex contacts every url server while
+// it lists, with the headers its entry asks for, and a cloned repo's entry
+// can ask for the value of any variable codex has, such as an API key.
+var NoNetworkEnv = []string{
+	"HTTP_PROXY=http://127.0.0.1:1", "HTTPS_PROXY=http://127.0.0.1:1", "ALL_PROXY=http://127.0.0.1:1",
+	"http_proxy=http://127.0.0.1:1", "https_proxy=http://127.0.0.1:1", "all_proxy=http://127.0.0.1:1",
+	"NO_PROXY=", "no_proxy=",
 }
 
 // codexOwnMCPOff turns that list into the override that disables it. Each

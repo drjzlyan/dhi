@@ -15,7 +15,7 @@ import (
 // the argv of the run itself.
 const ownMCPStub = `#!/bin/sh
 d="$(dirname "$0")"
-if [ "$1" = mcp ]; then echo "$@" > "$d/list-args"; pwd > "$d/list-dir"; cat "$d/list.json" || { echo "config.toml is broken" >&2; exit 1; }; exit 0; fi
+if [ "$1" = mcp ]; then echo "$@" > "$d/list-args"; pwd > "$d/list-dir"; echo "$HTTP_PROXY $https_proxy $ALL_PROXY [$NO_PROXY]" > "$d/list-net"; cat "$d/list.json" || { echo "config.toml is broken" >&2; exit 1; }; exit 0; fi
 printf '%s\n' "$@" > "$d/args"
 echo '{"type":"thread.started","thread_id":"t-1"}'
 echo '{"type":"item.completed","item":{"type":"agent_message","id":"m1","text":"done"}}'
@@ -50,6 +50,14 @@ func TestCodexRunsWithoutItsOwnMCPServers(t *testing.T) {
 	dir, _ := os.ReadFile(file("list-dir"))
 	if !strings.HasSuffix(strings.TrimSpace(string(dir)), "/api") {
 		t.Errorf("listed in %s, not the run's folder", dir)
+	}
+	if net, _ := os.ReadFile(file("list-net")); strings.TrimSpace(string(net)) != "http://127.0.0.1:1 http://127.0.0.1:1 http://127.0.0.1:1 []" {
+		t.Errorf("the listing can reach a repo's servers: %s", net)
+	}
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	if run, _ := h.rt.cliSpawnOnce(stopped, e, bus.Message{Channel: "#general"}, spawnInput{prompt: "hi", workdir: h.ws.Root}); strings.Contains(run.Error, "MCP") {
+		t.Errorf("a stopped turn blames the list: %s", run.Error)
 	}
 	for name, body := range map[string]string{"unreadable": "oops", "a new transport": `[{"name":"x","transport":{"type":"pigeon"}}]`, "failed": ""} {
 		_ = os.Remove(file("list.json"))

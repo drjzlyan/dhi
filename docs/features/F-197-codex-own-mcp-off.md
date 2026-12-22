@@ -13,9 +13,13 @@ full-access run a skill could also add servers to the user's global config witho
   switches each off for that run. DHI's own server is the only one left. Nothing is written to the user's
   config by this.
 - A url server of the user's or a repo's named `dhi` is replaced by DHI's. A command server with that name makes
-  codex refuse to start ("invalid transport in `mcp_servers.dhi`"), as before this change.
+  codex refuse to start ("url is not supported for stdio in `mcp_servers.dhi`"), as before this change.
 - Apps and the automatic install of a skill's servers are off for the run.
 - Everything else in the user's codex config still applies: model, provider, plugins' skills.
+- The listing runs with no network. Codex contacts url servers while listing, with the headers their entry
+  asks for: a cloned repo's entry could read an API key from the environment that way.
+- Claude gets `--strict-mcp-config` on every run. One-shot runs without DHI's tools (naming, suggestions,
+  reflection) used to go without it and loaded the user's own servers.
 - If DHI cannot read the list, the run does not start and says why.
 - To use one of those servers, add it in Settings → INTEGRATIONS.
 
@@ -27,13 +31,13 @@ full-access run a skill could also add servers to the user's global config witho
 - The other CLIs. opencode keeps the user's global servers visible (seen on 1.18.25). cursor-agent and copilot
   have not been checked. None of them has read-only turns; in normal turns such servers skip DHI's approvals.
 - Raw eval runs (`evals.RunRaw`) keep the CLI as its user would run it, on purpose.
-- An http server that does not answer adds about 5 s to each run: codex tries it while listing.
 
 ## Acceptance
 - [x] The installed codex offers a fake model every server without the override and only DHI's with it: new
       repo, subfolder, worktree, worktree subfolder, resumed, a repo server named `dhi`; plugin skills stay
       (`TestCodexOffersOnlyDHIsServers`, opt-in, codex 0.167.0, no tokens)
-- [x] Every kind of run carries the override; an unreadable, failed or unknown list stops it
+- [x] Claude is strict with and without DHI's tools (`TestClaudeIsAlwaysStrictAboutMCP`)
+- [x] The listing has no network and a stopped turn says it was stopped; every kind of run carries the override; an unreadable, failed or unknown list stops it
       (`TestCodexRunsWithoutItsOwnMCPServers`)
 - [x] Quoting, order and the parent folders (`TestCodexOwnMCPOffIsATableCodexCanMerge`,
       `TestCodexListTrustsTheFolderAndItsParents`)
