@@ -389,9 +389,18 @@ func TestWorktreeRootRowCyclesPersistsAndSaysItNeedsARestart(t *testing.T) {
 // change is live from the next spawn.
 func TestAgentsAndBudgetRowsPersist(t *testing.T) {
 	m, path := newSurface(t)
+	m.cursor = rowEngine
+	if view := ansi.Strip(fullView(m)); !strings.Contains(view, "AGENTS & BUDGETS") {
+		t.Fatal("view missing the section title")
+	}
+	m.cursor = rowMCPTools
+	feed(m, "l") // auto → direct (F-193)
+	if back, err := settings.Load(path, ""); err != nil || back.Agents.MCPTools != settings.MCPDirect {
+		t.Fatalf("mcp_tools = %q, %v", back.Agents.MCPTools, err)
+	}
 	m.cursor = rowTaskUSD
 	view := ansi.Strip(fullView(m))
-	for _, want := range []string{"AGENTS & BUDGETS", "budget per task", "no limit"} {
+	for _, want := range []string{"budget per task", "no limit"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("view missing %q", want)
 		}

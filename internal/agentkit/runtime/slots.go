@@ -9,6 +9,7 @@ import (
 
 	"github.com/drjzlyan/dhi/internal/agentkit/budget"
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
+	"github.com/drjzlyan/dhi/internal/agentkit/manifest"
 	"github.com/drjzlyan/dhi/internal/agentkit/untrusted"
 	"github.com/drjzlyan/dhi/internal/conventions"
 	"github.com/drjzlyan/dhi/internal/tasks"
@@ -54,18 +55,28 @@ func (r *Runtime) WriteSlots(ctx context.Context, agentID string, req convention
 	if len(req.Slots) == 0 {
 		return map[string]string{}, nil
 	}
+	reply, err := r.Ask(ctx, agentID, writePrompt(req))
+	if err != nil {
+		return nil, err
+	}
+	return parseSlots(reply, req.Slots)
+}
+
+// Ask runs one read-only call on agentID and returns its text: no tools, no
+// session resumed, nothing posted, recorded as budget.KindWrite.
+func (r *Runtime) Ask(ctx context.Context, agentID, prompt string) (string, error) {
 	r.mu.Lock()
 	e, ok := r.agents[agentID]
 	r.mu.Unlock()
 	if !ok {
-		return nil, fmt.Errorf("runtime: unknown agent %q", agentID)
+		return "", fmt.Errorf("runtime: unknown agent %q", agentID)
 	}
 	if !e.cli.ReadOnlyOK {
-		return nil, fmt.Errorf("%s (%s) has no read-only mode (%s), so it cannot write the AI parts here; nothing was started — write them yourself, or make an agent on claude or codex the default", agentID, e.cli.Name, e.cli.ReadOnlyWhy)
+		return "", fmt.Errorf("%s (%s) has no read-only mode (%s), so it cannot do this; nothing was started — do it yourself, or make an agent on claude or codex the default", agentID, e.cli.Name, e.cli.ReadOnlyWhy)
 	}
 	tune := r.tuning()
 	if msg, ok := r.budgetCheck(agentID, "", tune.Budgets); !ok {
-		return nil, fmt.Errorf("budget reached: %s", msg)
+		return "", fmt.Errorf("budget reached: %s", msg)
 	}
 	limit := writeTimeout
 	if e.m.Timeout > 0 && e.m.Timeout < limit {
@@ -75,14 +86,27 @@ func (r *Runtime) WriteSlots(ctx context.Context, agentID string, req convention
 	defer cancel()
 	trigger := bus.Message{Channel: "dm:" + agentID}
 	run, _ := r.cliSpawnOnce(ctx, e, trigger, spawnInput{
-		prompt: writePrompt(req), workdir: r.cfg.WS.Root, maxTurns: 1,
+		prompt: prompt, workdir: r.cfg.WS.Root, maxTurns: 1,
 		stall: tune.Stall, quiet: true, readOnly: true, budgets: tune.Budgets,
 	})
 	r.recordSpendKind(run, "", budget.KindWrite)
 	if run.Status != tasks.RunOK {
-		return nil, fmt.Errorf("%s could not write it: %s", agentID, run.Error)
+		return "", fmt.Errorf("%s could not write it: %s", agentID, run.Error)
 	}
-	return parseSlots(run.Summary, req.Slots)
+	return run.Summary, nil
+}
+
+// AskEngine is Ask on an engine ("cli:claude") before any agent exists
+// (F-190: a team is drafted in a workspace without one). cfg needs the
+// workspace, bus, sandbox, CLI registry and environment.
+func AskEngine(ctx context.Context, cfg Config, engine, prompt string) (string, error) {
+	const id = "dhi"
+	rt, err := New(cfg, []*manifest.Agent{{ID: id, Name: "DHI", Model: manifest.ModelDefault,
+		Engine: engine, Runtime: strings.TrimPrefix(engine, "cli:")}})
+	if err != nil {
+		return "", err
+	}
+	return rt.Ask(ctx, id, prompt)
 }
 
 // parseSlots reads the reply's JSON object (the first {…} in it, so a

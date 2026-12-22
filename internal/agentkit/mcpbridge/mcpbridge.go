@@ -165,18 +165,40 @@ func (b *Bridge) Close() {
 
 // Call routes one bridged tool call: the agent must allowlist it, the
 // network scope must permit it, and the human must approve it before the
-// server is reached.
+// server is reached. The server's reply is fenced.
 func (b *Bridge) Call(ctx context.Context, name string, args []byte) (string, bool, error) {
+	out, isErr, reached, err := b.call(ctx, name, args)
+	if reached { // a server's reply is a third party's text (F-122)
+		slug, _, _ := splitTool(name)
+		out = untrusted.Wrap("mcp:"+slug, out)
+	}
+	return out, isErr, err
+}
+
+// Raw is the bridge with the same checks and unfenced replies, for a
+// caller that hands them to a script and fences the script's own result
+// (F-193). Never serve it to an agent.
+func (b *Bridge) Raw() mcp.Handler { return rawBridge{b} }
+
+type rawBridge struct{ *Bridge }
+
+func (r rawBridge) CallTool(ctx context.Context, name string, args json.RawMessage) (string, bool, error) {
+	out, isErr, _, err := r.call(ctx, name, args)
+	return out, isErr, err
+}
+
+// call makes the checks and the call; reached means out is the server's.
+func (b *Bridge) call(ctx context.Context, name string, args []byte) (out string, isErr, reached bool, err error) {
 	slug, remote, ok := splitTool(name)
 	if !ok {
-		return "unknown bridged tool " + name, true, nil
+		return "unknown bridged tool " + name, true, false, nil
 	}
 	if !agentAllows(b.deps.Agent, name) {
-		return "tool " + name + " is not in " + agentID(b.deps.Agent) + "'s allowlist", true, nil
+		return "tool " + name + " is not in " + agentID(b.deps.Agent) + "'s allowlist", true, false, nil
 	}
 	caller, ok := b.clients[slug]
 	if !ok {
-		return "mcp server " + slug + " is not available (not installed or failed to dial)", true, nil
+		return "mcp server " + slug + " is not available (not installed or failed to dial)", true, false, nil
 	}
 	// Network scope gates reaching a third-party server (deny-by-default).
 	set := b.deps.Scopes
@@ -186,22 +208,20 @@ func (b *Bridge) Call(ctx context.Context, name string, args []byte) (string, bo
 	sc := scopes.ToolScope(name)
 	switch set.EffectFor(sc) {
 	case scopes.Deny:
-		return "tool " + name + " denied by capability scope (" + string(sc) + ")", true, nil
+		return "tool " + name + " denied by capability scope (" + string(sc) + ")", true, false, nil
 	case scopes.Ask:
 		if b.deps.Approvals == nil {
-			return "tool " + name + " unavailable: approvals queue not configured", true, nil
+			return "tool " + name + " unavailable: approvals queue not configured", true, false, nil
 		}
 		if err := b.deps.Approvals.AskScope(ctx, agentID(b.deps.Agent), string(sc),
 			sandbox.OpExec, "tool "+name, "agent-requested MCP tool ("+slug+")"); err != nil {
-			return err.Error(), true, nil
+			return err.Error(), true, false, nil
 		}
 	}
-	out, isErr, err := caller.CallTool(ctx, remote, args)
-	if err != nil {
-		return "", true, err
+	if out, isErr, err = caller.CallTool(ctx, remote, args); err != nil {
+		return "", true, false, err
 	}
-	// A server's reply is a third party's text (F-122).
-	return untrusted.Wrap("mcp:"+slug, out), isErr, nil
+	return out, isErr, true, nil
 }
 
 // dialDefault opens a production server: stdio under the sandbox, http

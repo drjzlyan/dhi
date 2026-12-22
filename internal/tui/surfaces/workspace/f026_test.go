@@ -166,8 +166,8 @@ func TestReplayClosesOnSectionSwitch(t *testing.T) {
 	if m.replay != nil {
 		t.Fatal("section switch kept the replay owning keys")
 	}
-	if m.sec != secChannels {
-		t.Fatalf("sec = %v, want channels", m.sec)
+	if m.sec != secCrew {
+		t.Fatalf("sec = %v, want crew", m.sec)
 	}
 }
 

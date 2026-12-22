@@ -7,6 +7,7 @@ import (
 
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 	"github.com/drjzlyan/dhi/internal/agentkit/episode"
+	"github.com/drjzlyan/dhi/internal/agentkit/live"
 	"github.com/drjzlyan/dhi/internal/agentkit/untrusted"
 	"github.com/drjzlyan/dhi/internal/tasks"
 )
@@ -42,8 +43,12 @@ func (r *Runtime) Compact(ctx context.Context, agentID, channel string, thread i
 	if r.cfg.Episodes == nil {
 		return fail("no episode store")
 	}
+	lt := r.liveQueue(agentID, trigger)
+	defer r.liveEnd(lt)
 	e.turnMu.Lock()
 	defer e.turnMu.Unlock()
+	ctx, done := r.liveStart(ctx, lt, live.PhaseCompacting)
+	defer done()
 	r.workStart(agentKey(agentID))
 	defer r.workDone(agentKey(agentID))
 

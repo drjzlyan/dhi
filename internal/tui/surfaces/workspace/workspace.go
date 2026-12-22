@@ -23,6 +23,7 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/channelmeta"
 	"github.com/drjzlyan/dhi/internal/agentkit/crew"
 	"github.com/drjzlyan/dhi/internal/agentkit/episode"
+	"github.com/drjzlyan/dhi/internal/agentkit/live"
 	"github.com/drjzlyan/dhi/internal/agentkit/org"
 	profiface "github.com/drjzlyan/dhi/internal/agentkit/profile"
 	"github.com/drjzlyan/dhi/internal/agentkit/skills"
@@ -52,6 +53,7 @@ type sectionID uint8
 const (
 	secInbox sectionID = iota
 	secBoard
+	secCrew
 	secChannels
 	secRepos
 	secCount
@@ -63,6 +65,8 @@ func (s sectionID) label() string {
 		return "INBOX"
 	case secBoard:
 		return "BOARD"
+	case secCrew:
+		return "CREW"
 	case secChannels:
 		return "CHANNELS"
 	case secRepos:
@@ -75,6 +79,7 @@ func (s sectionID) label() string {
 // Model is the Workspace landing surface.
 type Model struct {
 	crew    crew.Problem       // why the roster's agents cannot start (F-185)
+	live    crewView           // CREW section (F-189)
 	hits    kit.HitMap         // click zones recorded by the last View (F-055)
 	emit    func(event string) // tutorial action events (F-051); nil = not wired
 	version string
@@ -210,6 +215,8 @@ type Deps struct {
 	// Working reports an in-flight agent turn for a thread (F-035
 	// Part D); nil renders no live indicator.
 	Working func(channel string, thread int64) bool
+	// Crew is the live view of the turns in flight (F-189); nil = no runtime.
+	Crew live.Watcher
 	// AgentWorking reports whether an agent has any turn in flight: the
 	// rail's presence dot and the board's "working" chip (F-072/F-073).
 	AgentWorking func(id string) bool
@@ -277,6 +284,7 @@ func New(version string, ws *workspace.Workspace, d Deps) *Model {
 		m.bus = d.Bus
 		m.rt = d.Runtime
 		m.crew = d.CrewProblem
+		m.live.watch = d.Crew
 		m.now = time.Now
 		m.approvals = d.Approvals
 		m.secrets = d.Secrets
@@ -384,7 +392,7 @@ func (m *Model) Commands() []surfaces.Command {
 // board filter and the channel composer/search/reaction picker all take
 // plain keys (digits, "?", tab) as text.
 func (m *Model) CapturesInput() bool {
-	if m.form.kind != fNone || m.boardFilterEdit || m.assign != nil {
+	if m.form.kind != fNone || m.boardFilterEdit || m.assign != nil || (m.trace != nil && m.trace.searching) {
 		return true
 	}
 	return m.sec == secChannels && m.pane != nil && m.pane.capturing()
@@ -413,7 +421,7 @@ func (m *Model) Init() tea.Cmd {
 			}
 		}()
 	}
-	cmds := []tea.Cmd{m.listen()}
+	cmds := []tea.Cmd{m.listen(), m.readCrewSeen()}
 	if m.pane != nil {
 		m.refreshPaneRail()
 		m.pane.resubscribe()
@@ -593,6 +601,14 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return m.listen()
 	case autopilotTickMsg:
 		return m.onAutopilotTick()
+	case crewTickMsg:
+		return m.onCrewTick(msg)
+	case crewSeenMsg:
+		m.live.since, m.live.seenTo = msg.at, msg.at
+		return nil
+	case crewSpendMsg:
+		m.live.spend, m.live.spendAt, m.live.loading = msg, m.now(), false
+		return nil
 	case snoozeTickMsg:
 		return m.onSnoozeTick()
 	}
@@ -745,13 +761,12 @@ func (m *Model) sectionKey(key string) bool {
 	// Run-replay pane (F-014/F-026): modal until esc, or a section
 	// switch which CLOSES it first (a hidden replay must not keep
 	// owning keys while the board renders beneath it).
+	typing := m.CapturesInput() // brackets are text there, as in a[0]
 	if m.trace != nil {
-		switch key {
-		case "[", "]":
-			m.trace = nil // a section switch closes the trace first
-		default:
+		if typing || (key != "[" && key != "]") {
 			return m.traceKey(key)
 		}
+		m.trace = nil // a section switch closes the trace first
 	}
 	if m.replay != nil {
 		switch key {
@@ -770,11 +785,12 @@ func (m *Model) sectionKey(key string) bool {
 		return m.replay.Key(key, m)
 	}
 
-	switch key {
-	case "[":
+	switch {
+	case typing:
+	case key == "[":
 		m.sec = (m.sec - 1 + secCount) % secCount
 		return true
-	case "]":
+	case key == "]":
 		m.sec = (m.sec + 1) % secCount
 		return true
 	}
@@ -790,6 +806,8 @@ func (m *Model) sectionKey(key string) bool {
 			return m.cardPageKey(key)
 		}
 		return m.boardKey(key)
+	case secCrew:
+		return m.crewKey(key)
 	case secChannels:
 		return m.pane != nil && m.pane.handleKey(key)
 	case secRepos:

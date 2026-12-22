@@ -133,6 +133,8 @@ var toolScopes = map[string]Scope{
 	"plan_update": Read,
 	// lesson_record writes the agent's own memory, like memory_append (F-068).
 	"lesson_record": Read,
+	// memory_recall reads the agent's own memory and the shared KB (F-192).
+	"memory_recall": Read,
 	// tool_propose only parks a proposal; the human's approval is the gate (F-069).
 	"tool_propose": Read,
 	// settings_propose only records a proposal; the human applies it (F-070).

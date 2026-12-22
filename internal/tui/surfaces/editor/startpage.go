@@ -24,6 +24,10 @@ type StartDeps struct {
 	// OpenSetup shows every setup step to change (Settings → SETUP,
 	// F-108); nil hides the "change a step" line once all are settled.
 	OpenSetup func()
+	// Fresh names results you have not seen ("" = none) and OpenCrew shows
+	// them (F-194).
+	Fresh    func() string
+	OpenCrew func()
 }
 
 // WithStart wires the start page (F-097).
@@ -111,6 +115,13 @@ func (m *Model) startPage(w int) []string {
 		out = append(out, theme.WarningText().Render(m.startNote), "")
 	}
 
+	if fresh := m.freshResults(); fresh != "" {
+		line := theme.SectionHeader().Render("NEW RESULTS") + "  " + theme.AccentText().Render("w") +
+			theme.TextMuted().Render(" see  ") + theme.TextStyle().Render(fresh)
+		m.startZones = append(m.startZones, startZone{line: len(out), from: 0, to: w, key: "w"})
+		out = append(out, kit.ClipEllipsis(line, w), "")
+	}
+
 	items, next := m.pendingSteps()
 	// Outside a workspace the card always shows: its workspace row is the
 	// only way in, even after everything was skipped.
@@ -150,6 +161,13 @@ func (m *Model) startPage(w int) []string {
 	}
 	out = append(out, theme.Hint().Render(kit.ClipEllipsis(strings.Join(tips, "  ·  "), w)))
 	return out
+}
+
+func (m *Model) freshResults() string {
+	if m.ws == nil || m.start.Fresh == nil || m.start.OpenCrew == nil {
+		return ""
+	}
+	return m.start.Fresh()
 }
 
 // progressLine says where setup stands: "1 done · 1 skipped · 7 to go",
@@ -195,6 +213,11 @@ func (m *Model) startKey(key string) bool {
 	case "t":
 		if m.start.StartTour != nil {
 			m.start.StartTour()
+			return true
+		}
+	case "w":
+		if m.freshResults() != "" {
+			m.start.OpenCrew()
 			return true
 		}
 	case "n":

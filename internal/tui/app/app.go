@@ -437,7 +437,7 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		if a.palette != nil {
-			return a, a.paletteKey(key)
+			return a, tea.Batch(a.paletteKey(key), a.takeQueuedGate()) // a pick may open a dialog
 		}
 		if a.showHelp {
 			switch key {
@@ -459,7 +459,9 @@ func (a *App) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return a, nil
 		}
 		if cmd, handled := a.handleGlobal(key, a.activeCapturesInput()); handled {
-			return a, cmd
+			// A view switch can bring up work the new view starts (CREW's
+			// refresh, F-189).
+			return a, tea.Batch(cmd, a.drainSurfaceCmd())
 		}
 		a.Active().HandleKey(key)
 		return a, a.drainSurfaceCmd()
@@ -640,7 +642,7 @@ func (a *App) paste(text string) tea.Cmd {
 		}
 		return a.releaseGate(cmd)
 	case a.palette != nil:
-		return a.paletteKey(key)
+		return tea.Batch(a.paletteKey(key), a.drainSurfaceCmd())
 	case a.showHelp:
 		if a.help.filtering {
 			a.helpKey(key)
@@ -773,6 +775,9 @@ func (a *App) openPalette() {
 	}
 	if a.setupGate != nil {
 		add("Setup", "Run setup wizard", "", func() tea.Cmd { return a.StartGate(a.setupGate()) })
+	}
+	if a.activity != nil {
+		add("Go to", "Live crew: who is working on what", "", func() tea.Cmd { a.ShowCrew(); return a.transitionCmd() })
 	}
 	for _, c := range a.commands {
 		add(c.Group, c.Title, c.Hint, c.Run)
@@ -998,6 +1003,40 @@ func (a *App) SelectProposal(id int) bool {
 	return false
 }
 
+// FreshResults names finished work you have not seen, "" for none (F-194).
+func (a *App) FreshResults() string {
+	for _, s := range a.surfaces {
+		if f, ok := s.(interface{ Fresh() string }); ok {
+			return f.Fresh()
+		}
+	}
+	return ""
+}
+
+// ShowCrew opens the Workspace on its live crew view (F-189): a click on
+// the presence chip, or ctrl+p.
+func (a *App) ShowCrew() bool {
+	for i, s := range a.surfaces {
+		if c, ok := s.(interface{ ShowCrew() bool }); ok && c.ShowCrew() {
+			a.selectSurface(i)
+			return true
+		}
+	}
+	return false
+}
+
+// ShowSuggestions switches to Settings → SKILLS on what this project
+// could use (F-191); false when no surface has that.
+func (a *App) ShowSuggestions() bool {
+	for i, s := range a.surfaces {
+		if c, ok := s.(interface{ ShowSuggestions() bool }); ok && c.ShowSuggestions() {
+			a.selectSurface(i)
+			return true
+		}
+	}
+	return false
+}
+
 // attentionCount sums the open attention items across surfaces (F-016
 // statusline !N segment; recomputed on demand — items resolve out of the
 // count the frame their home surface flips them).
@@ -1114,6 +1153,8 @@ func (a *App) handleClick(x, y int) {
 	if y == 0 {
 		if i, ok := a.tabs.Hit(x); ok {
 			a.selectSurface(i)
+		} else if a.tabs.HitRight(x) {
+			a.ShowCrew()
 		}
 		return
 	}

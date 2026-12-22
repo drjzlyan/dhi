@@ -132,6 +132,8 @@ type Deps struct {
 	// LessonRecord stores a lesson the agent is sure of (F-068); scope is
 	// "private" or "user". nil omits lesson_record.
 	LessonRecord func(text, scope string, tags []string) (string, error)
+	// Recall searches everything the agent knows (F-192).
+	Recall func(query string, limit int) (string, error)
 	// WorkBranch moves a chat turn's work onto its own card, convention
 	// branch and worktree (F-086); nil = no work_branch tool.
 	WorkBranch func(ctx context.Context, slug, title, member string, carry bool, fill map[string]string) (string, error)
@@ -314,6 +316,7 @@ func (d Deps) Handler() mcp.Handler {
 	all = append(all, d.searchTools()...)
 	all = append(all, d.planTools()...)
 	all = append(all, d.lessonTools()...)
+	all = append(all, d.recallTools()...)
 	all = append(all, d.forgeTools()...)
 	all = append(all, d.settingTools()...)
 	all = append(all, d.projectTools()...)

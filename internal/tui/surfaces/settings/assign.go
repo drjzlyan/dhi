@@ -168,6 +168,7 @@ func (m *Model) saveAssign() {
 		msg += strings.Join(ids, ", ") + " have it"
 	}
 	m.afterCrewWrite(err, msg, "")
+	m.loadSuggestions(false)
 	m.nextAssign()
 }
 

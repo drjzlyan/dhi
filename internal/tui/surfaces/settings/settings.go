@@ -111,9 +111,10 @@ var _ surfaces.Surface = (*Model)(nil)
 type settingsEvent struct {
 	msg   string
 	err   string
-	title string    // when lines is set: a display dialog title
-	lines []string  // when set: open a display dialog with these lines
-	ext   *extEvent // an install fetch finished (SKILLS / INTEGRATIONS)
+	title string        // when lines is set: a display dialog title
+	lines []string      // when set: open a display dialog with these lines
+	ext   *extEvent     // an install fetch finished (SKILLS / INTEGRATIONS)
+	sug   *suggestEvent // what this project could use (F-191)
 	ident *identEvent
 	skill *skillEvent
 }
@@ -240,6 +241,9 @@ type Deps struct {
 	Lessons *lessons.Store
 	// Memory backs BRAIN's memory view (F-078); nil = unavailable.
 	Memory *memory.Store
+	// Recall is what an agent would remember about a question, best first
+	// (F-192); nil hides r in BRAIN.
+	Recall func(agent, query string) ([]string, error)
 	// ShareLesson contributes a lesson to the workspace KB (review
 	// policy); it returns the KB status. Nil disables s in BRAIN.
 	ShareLesson func(lessons.Lesson) (string, error)
@@ -337,7 +341,7 @@ func (m *Model) Commands() []surfaces.Command {
 	for s := sectionID(0); s < secCount; s++ {
 		s := s
 		out = append(out, surfaces.Command{Group: "Settings", Title: "Go to " + s.label(), Hint: "[ ]", Run: func() tea.Cmd {
-			m.sec = s
+			m.openSection(s)
 			return nil
 		}})
 	}
@@ -370,6 +374,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		switch {
 		case ev.ext != nil:
 			m.onExtEvent(*ev.ext)
+			return m.listen()
+		case ev.sug != nil:
+			m.onSuggestions(*ev.sug)
 			return m.listen()
 		case ev.ident != nil:
 			m.onIdentEvent(*ev.ident)
@@ -419,10 +426,10 @@ func (m *Model) HandleKey(key string) bool {
 	}
 	switch key {
 	case "[":
-		m.sec = (m.sec - 1 + secCount) % secCount
+		m.openSection((m.sec - 1 + secCount) % secCount)
 		return true
 	case "]":
-		m.sec = (m.sec + 1) % secCount
+		m.openSection((m.sec + 1) % secCount)
 		return true
 	case "ctrl+s":
 		m.applyAndPersist()
@@ -586,6 +593,7 @@ const (
 	rowResume
 	rowAutonomy
 	rowNativeWeb
+	rowMCPTools
 	rowMaxTurns
 	rowMaxIter
 	rowStall
@@ -784,6 +792,9 @@ func (m *Model) cycle(dir int) {
 	case rowNativeWeb:
 		m.cfg.Agents.NativeWeb = cycleString(m.cfg.Agents.NativeWeb,
 			[]string{settings.WebDeny, settings.WebAllow}, dir)
+	case rowMCPTools:
+		m.cfg.Agents.MCPTools = cycleString(m.cfg.Agents.MCPTools,
+			[]string{settings.MCPAuto, settings.MCPDirect, settings.MCPCode}, dir)
 	case rowMaxTurns:
 		m.cfg.Agents.MaxTurns = cycleNum(m.cfg.Agents.MaxTurns, maxTurnPresets, dir)
 	case rowMaxIter:
@@ -1531,7 +1542,7 @@ func (m *Model) Click(x, y int) bool {
 	}
 	rail := &kit.Rail{Rows: m.railRows(), Active: int(m.sec), Width: railW, Height: maxInt(m.height, 10)}
 	if i, ok := rail.RowAt(y); ok {
-		m.sec = sectionID(i)
+		m.openSection(sectionID(i))
 		return true
 	}
 	return false
@@ -1698,7 +1709,7 @@ func (m *Model) sectionHints() []string {
 			sec = append(sec, "r revoke grants") // only when there is something to revoke
 		}
 	case secBrain:
-		sec = []string{"p pin", "x retire", "s share", "m memory", "/ filter"}
+		sec = []string{"p pin", "x retire", "s share", "m memory", "r what would it recall", "/ filter"}
 	case secProposals:
 		sec = []string{"v view", "y approve", "n reject", "x archive"}
 	case secProject:
@@ -1708,7 +1719,11 @@ func (m *Model) sectionHints() []string {
 	case secTeams:
 		sec = []string{"a add by role", "n new", "e edit", "x delete"}
 	case secSkills:
-		sec = []string{"i install", "g give to bots", "a new bot with it", "w write one", "s allow scripts", "x remove", "v view"}
+		if m.extState.sug.focus {
+			sec = []string{"enter give or install it", "x not for us", "v why", "f look for more", "i install another"}
+			break
+		}
+		sec = []string{"i install", "f find for this project", "g give to bots", "a new bot with it", "w write one", "s allow scripts", "x remove", "v view"}
 	case secStandards:
 		sec = []string{"u yours", "w workspace", "t team", "g agent", "v preview"}
 	case secConventions:
@@ -1826,6 +1841,7 @@ func (m *Model) configView(w, budget int) []string {
 	add(rowResume, "agents.resume", boolValue(m.cfg.Agents.Resume))
 	add(rowAutonomy, "agents.autonomy", autonomyValue(m.cfg.Agents.Autonomy))
 	add(rowNativeWeb, "agents.native_web", nativeWebValue(m.cfg.Agents.NativeWeb))
+	add(rowMCPTools, "agents.mcp_tools", mcpToolsValue(m.cfg.Agents.MCPTools))
 	add(rowMaxTurns, "agents.max_turns", orMuted(m.cfg.Agents.MaxTurns == 0, "CLI default", itoa(m.cfg.Agents.MaxTurns)))
 	add(rowMaxIter, "agents.max_iterations", itoa(m.cfg.Agents.MaxIterations))
 	add(rowStall, "agents.stall_seconds", orMuted(m.cfg.Agents.StallSeconds == 0, "off", stallText(m.cfg.Agents.StallSeconds)))
@@ -1888,6 +1904,17 @@ func nativeWebValue(mode string) string {
 		out += theme.TextMuted().Render(" · cannot restrict " + strings.Join(no, ", "))
 	}
 	return out
+}
+
+// mcpToolsValue says what the setting does (F-193).
+func mcpToolsValue(mode string) string {
+	switch mode {
+	case settings.MCPDirect:
+		return "direct — agents see every tool of every server"
+	case settings.MCPCode:
+		return "code — agents search, then run one script"
+	}
+	return "auto" + theme.TextMuted().Render(" · search and script when the tool list is large")
 }
 
 // stallText renders the watchdog window ("15m", "90s").
@@ -2079,7 +2106,7 @@ var settingLabels = map[string]string{
 	"conventions.commit.format": "commit format", "conventions.commit.co_author": "co-author trailer",
 	"conventions.copyright": "copyright header", "conventions.copyright.license": "license",
 	"conventions.commit.max_subject": "commit subject limit",
-	"engine":                         "default coding CLI", "agents.resume": "resume CLI sessions", "agents.autonomy": "autonomy", "agents.native_web": "CLI web tools",
+	"engine":                         "default coding CLI", "agents.resume": "resume CLI sessions", "agents.autonomy": "autonomy", "agents.native_web": "CLI web tools", "agents.mcp_tools": "MCP tools",
 	"agents.max_turns": "CLI turns per run", "agents.max_iterations": "verify → fix rounds",
 	"agents.stall_seconds": "stall watchdog", "agents.reflect": "learn from turns",
 	"agents.reflect_model": "reflection model", "agents.trace_prompts": "save full prompts",

@@ -143,6 +143,10 @@ type Agents struct {
 	// has a verified way to; "allow" leaves them on. DHI's own tools and
 	// the sandbox are unaffected.
 	NativeWeb string `toml:"native_web"`
+	// MCPTools is how connected MCP servers' tools reach an agent
+	// (F-193): "direct" lists every tool, "code" serves a search tool and
+	// a script tool, "auto" (default) uses code when the list is large.
+	MCPTools string `toml:"mcp_tools"`
 	// MaxIterations caps the verify → fix rounds of one task turn.
 	MaxIterations int `toml:"max_iterations"`
 	// StallSeconds kills a spawn that emits nothing for this long
@@ -236,6 +240,13 @@ const (
 	SandboxOff  = "off"
 )
 
+// Values of Agents.MCPTools.
+const (
+	MCPAuto   = "auto"
+	MCPDirect = "direct"
+	MCPCode   = "code"
+)
+
 // Config is the full typed schema; zero values never leak — Load starts
 // from Defaults.
 type Config struct {
@@ -282,7 +293,7 @@ func Defaults() Config {
 		Editor:               Editor{TabWidth: 4, LineNumbers: true, Autosave: AutosaveOff, RestoreSession: true, Breadcrumbs: true, InlineCompletion: true},
 		Terminal:             Terminal{Scrollback: 1000},
 		Security:             Security{Sandbox: SandboxAuto},
-		Agents:               Agents{Resume: true, Autonomy: AutonomyEnvelope, NativeWeb: WebDeny, MaxIterations: 3, StallSeconds: 900, Reflect: true},
+		Agents:               Agents{Resume: true, Autonomy: AutonomyEnvelope, NativeWeb: WebDeny, MCPTools: MCPAuto, MaxIterations: 3, StallSeconds: 900, Reflect: true},
 		Memory:               DefaultMemory(),
 		Conventions:          conventions.Defaults(),
 	}
@@ -300,7 +311,7 @@ func Known() []string {
 		"terminal", "security", "editor.tab_width", "editor.line_numbers", "editor.wrap", "editor.autosave", "editor.blame", "editor.inlay_hints", "editor.semantic_tokens", "editor.breadcrumbs", "editor.sticky_scroll", "editor.inline_completion", "editor.restore_session",
 		"worktrees", "worktrees.root",
 		"terminal.scrollback", "security.sandbox",
-		"agents", "agents.max_turns", "agents.resume", "agents.autonomy", "agents.native_web",
+		"agents", "agents.max_turns", "agents.resume", "agents.autonomy", "agents.native_web", "agents.mcp_tools",
 		"agents.max_iterations", "agents.stall_seconds", "agents.reflect", "agents.reflect_model", "agents.trace_prompts",
 		"memory", "memory.prompt_tokens", "memory.session_tokens", "memory.journal_max",
 		"memory.lessons_max", "memory.pinned_max", "memory.decay_days",
@@ -507,6 +518,11 @@ func validate(c Config) error {
 	default:
 		return fmt.Errorf("settings: agents.native_web %q (want %q or %q)", c.Agents.NativeWeb, WebDeny, WebAllow)
 	}
+	switch c.Agents.MCPTools {
+	case MCPAuto, MCPDirect, MCPCode:
+	default:
+		return fmt.Errorf("settings: agents.mcp_tools %q (want %q, %q or %q)", c.Agents.MCPTools, MCPAuto, MCPDirect, MCPCode)
+	}
 	if c.Agents.MaxTurns < 0 || c.Agents.MaxTurns > 500 {
 		return fmt.Errorf("settings: agents.max_turns %d out of range 0..500 (0 = the CLI default)", c.Agents.MaxTurns)
 	}
@@ -618,6 +634,7 @@ type fileLayer struct {
 		Resume        *bool   `toml:"resume"`
 		Autonomy      *string `toml:"autonomy"`
 		NativeWeb     *string `toml:"native_web"`
+		MCPTools      *string `toml:"mcp_tools"`
 		MaxIterations *int    `toml:"max_iterations"`
 		StallSeconds  *int    `toml:"stall_seconds"`
 		Reflect       *bool   `toml:"reflect"`
@@ -783,6 +800,7 @@ func (f fileLayer) mergeInto(dst *Config) {
 	setPtr(&dst.Agents.Resume, f.Agents.Resume)
 	setPtr(&dst.Agents.Autonomy, f.Agents.Autonomy)
 	setPtr(&dst.Agents.NativeWeb, f.Agents.NativeWeb)
+	setPtr(&dst.Agents.MCPTools, f.Agents.MCPTools)
 	setPtr(&dst.Agents.MaxIterations, f.Agents.MaxIterations)
 	setPtr(&dst.Agents.StallSeconds, f.Agents.StallSeconds)
 	setPtr(&dst.Agents.Reflect, f.Agents.Reflect)

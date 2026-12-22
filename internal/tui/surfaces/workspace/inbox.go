@@ -14,6 +14,7 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/tools"
 	"github.com/drjzlyan/dhi/internal/ideation"
 	"github.com/drjzlyan/dhi/internal/inbox"
+	"github.com/drjzlyan/dhi/internal/review"
 	"github.com/drjzlyan/dhi/internal/tasks"
 	"github.com/drjzlyan/dhi/internal/unread"
 )
@@ -56,7 +57,21 @@ func (m *Model) reviewIDFor(slug string) string {
 	if m.reviewSvc == nil {
 		return ""
 	}
-	for _, r := range m.reviewSvc.Store().List() {
+	tk, _ := m.taskByslug(slug)
+	return reviewFor(m.reviewSvc.Store().List(), slug, tk.ChangeSets)
+}
+
+// reviewFor picks the card's review: by its own branch, whatever your
+// branch names look like (F-182), else by DHI's default names.
+func reviewFor(rs []review.Review, slug string, sets []tasks.ChangeSet) string {
+	for _, r := range rs {
+		for _, cs := range sets {
+			if cs.Branch != "" && cs.Member == r.Target.Member && (cs.Branch == r.Target.Head || cs.Branch == r.Target.HeadBranch) {
+				return r.ID
+			}
+		}
+	}
+	for _, r := range rs {
 		if strings.Contains(r.ID, "task-"+slug) || strings.Contains(r.Target.Head, "task/"+slug) {
 			return r.ID
 		}

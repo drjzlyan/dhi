@@ -21,8 +21,7 @@ const MarketTTL = 24 * time.Hour
 // git hosts are cloned. Catalogs are cached under cacheDir for MarketTTL;
 // refresh forces a new fetch.
 func FetchMarketplace(ctx context.Context, src Source, client *http.Client, fetch Fetcher, cacheDir string, refresh bool) (*Marketplace, []string, error) {
-	key := sha256.Sum256([]byte(src.String()))
-	cache := filepath.Join(cacheDir, "marketplaces", hex.EncodeToString(key[:8])+".json")
+	cache := marketCache(src, cacheDir)
 	if !refresh {
 		if fi, err := os.Stat(cache); err == nil && time.Since(fi.ModTime()) < MarketTTL {
 			if data, err := os.ReadFile(cache); err == nil {
@@ -42,6 +41,22 @@ func FetchMarketplace(ctx context.Context, src Source, client *http.Client, fetc
 		_ = os.WriteFile(cache, data, 0o644)
 	}
 	return ParseMarketplace(data, src)
+}
+
+func marketCache(src Source, cacheDir string) string {
+	key := sha256.Sum256([]byte(src.String()))
+	return filepath.Join(cacheDir, "marketplaces", hex.EncodeToString(key[:8])+".json")
+}
+
+// CachedMarketplace is the last catalog fetched from src, however old; it
+// never uses the network. ok is false when there is none.
+func CachedMarketplace(src Source, cacheDir string) (m *Marketplace, ok bool) {
+	data, err := os.ReadFile(marketCache(src, cacheDir))
+	if err != nil {
+		return nil, false
+	}
+	m, _, err = ParseMarketplace(data, src)
+	return m, err == nil
 }
 
 func marketplaceBytes(ctx context.Context, src Source, client *http.Client, fetch Fetcher, tmp string) ([]byte, error) {

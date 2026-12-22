@@ -13,7 +13,9 @@ import (
 	"charm.land/bubbletea/v2"
 
 	"github.com/drjzlyan/dhi/internal/agentkit/brief"
+	"github.com/drjzlyan/dhi/internal/agentkit/library"
 	"github.com/drjzlyan/dhi/internal/agentkit/starter"
+	"github.com/drjzlyan/dhi/internal/agentkit/teamgen"
 	"github.com/drjzlyan/dhi/internal/conventions"
 	"github.com/drjzlyan/dhi/internal/gitcore"
 	"github.com/drjzlyan/dhi/internal/settings"
@@ -124,6 +126,14 @@ type Env struct {
 	// the custom choice.
 	ComposeTeam func(c starter.Counts) ([]starter.Result, error)
 	SetEngine   func(engine string) error
+	// F-190: DraftTeam asks the engine for a team from a description (nil
+	// hides the choice), CleanTeam validates an edited draft and HireTeam
+	// writes it. DescribeTeam opens the step on the description.
+	DraftTeam    func(ctx context.Context, engine string, req teamgen.Request) (teamgen.Draft, error)
+	CleanTeam    func(teamgen.Draft) (teamgen.Draft, error)
+	HireTeam     func(teamgen.Draft) ([]starter.Result, error)
+	Library      func() *library.Store
+	DescribeTeam bool
 
 	// Instructions step (F-090): what every employee should always do.
 	// Instructions loads (yours, this workspace's); SaveInstructions
@@ -341,6 +351,9 @@ func (m *Model) HandleKey(key string) bool {
 	if key == "alt+left" && !typing {
 		key = "ctrl+b"
 	}
+	if l, ok := m.cur().(interface{ Leave() }); ok && (key == "ctrl+x" || key == "ctrl+b" && !m.single) {
+		l.Leave()
+	}
 	switch key {
 	case "ctrl+b":
 		if !m.single {
@@ -487,6 +500,9 @@ func (m *Model) View() string {
 		w = 30
 	}
 	f := m.frame - m.enterFrame
+	if r, ok := m.cur().(interface{ SetRows(int) }); ok {
+		r.SetRows(m.height - 5) // the card's frame and heading take the rest
+	}
 	body := m.cur().View(w, f)
 
 	// One card (F-093): the stepper heads it, the step fills it; the
@@ -593,6 +609,11 @@ func (m *Model) keys() []string {
 	var parts []string
 	if m.finished || m.idx >= len(m.steps) {
 		return nil
+	}
+	if k, ok := m.cur().(interface{ OwnKeys() []string }); ok {
+		if own := k.OwnKeys(); own != nil {
+			return own // a flow inside the step: the wizard's keys would lie
+		}
 	}
 	if k, ok := m.cur().(interface{ Keys() []string }); ok {
 		parts = k.Keys() // the step's own keys first

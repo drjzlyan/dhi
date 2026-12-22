@@ -3,6 +3,8 @@ package workspace
 import (
 	"fmt"
 	"image/color"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -120,6 +122,7 @@ func (m *Model) sectionCounts() [secCount]int {
 			c[secBoard]++
 		}
 	}
+	c[secCrew] = m.crewBusy()
 	if m.pane != nil {
 		c[secChannels] = len(m.pane.channels)
 	}
@@ -165,7 +168,7 @@ func (m *Model) mainPane(w, h int) string {
 	if m.form.kind == fNone {
 		return pane
 	}
-	box := kit.Modal{Title: modalTitle(m.form.kind), Lines: m.modalLines()}
+	box := kit.Modal{Title: modalTitle(m.form.kind), Lines: m.modalLines(), MaxWidth: w}
 	return kit.Overlay(strings.Split(pane, "\n"), box.View(), w, h)
 }
 
@@ -245,6 +248,8 @@ func (m *Model) sectionHints() []string {
 		}
 		return []string{"enter open", "a assign", "T take it", "r trace", "h/l lane", "n new", "s/S status", "m move",
 			"/ filter", "L/P/E/D meta", "N comment", "space mark", "M bulk"}
+	case secCrew:
+		return m.crewHints()
 	case secChannels:
 		if m.pane == nil {
 			return nil
@@ -273,6 +278,8 @@ func (m *Model) activeSectionFor(w, h int) string {
 	switch m.sec {
 	case secBoard:
 		return m.boardBody(w, maxInt(h, 6))
+	case secCrew:
+		return m.crewBody(w, maxInt(h, 6))
 	case secChannels:
 		if m.pane == nil {
 			// The bus failed to open (named at launch); never a crash.
@@ -927,6 +934,20 @@ const reposNameCol = 14
 // reposBody renders member rows on the inset shade (the section zone
 // reads like every other shaded block, F-026 P3): cursor, name, and a
 // path clipped into the real pane budget — not a fixed 46 cells.
+// repoPath is a member's folder as you would say it: relative inside the
+// workspace, with ~ for your home folder elsewhere.
+func (m *Model) repoPath(p string) string {
+	if rel, err := filepath.Rel(m.ws.Root, p); err == nil && !strings.HasPrefix(rel, "..") {
+		return rel
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		if rel, err := filepath.Rel(home, p); err == nil && !strings.HasPrefix(rel, "..") {
+			return filepath.Join("~", rel)
+		}
+	}
+	return p
+}
+
 func (m *Model) reposBody(w, h int) string {
 	members := m.ws.Members()
 	c := m.cursors[secRepos]
@@ -944,11 +965,14 @@ func (m *Model) reposBody(w, h int) string {
 		style := theme.TextDim()
 		if i == c {
 			mark = theme.GlyphCursor + " "
-			style = theme.TabActive()
+			style = theme.AccentText()
 		}
-		rows = append(rows, inset.Render(
-			mark+style.Render(padTo(mem.Name, reposNameCol))+
-				theme.Hint().Render(kit.ClipEllipsis(shorten(mem.Path, pathBudget), pathBudget))))
+		row := mark + style.Render(padTo(mem.Name, reposNameCol)) +
+			theme.Hint().Render(kit.ClipEllipsis(shorten(m.repoPath(mem.Path), pathBudget), pathBudget))
+		if i == c {
+			row = kit.PaintRow(row, w, theme.SelectionBg())
+		}
+		rows = append(rows, row)
 	}
 	rows = append(rows, m.dependencyLines(w, inset)...)
 
@@ -1009,11 +1033,10 @@ func clampOffset(off, total, h int) int {
 // No edges = one line saying so (the view is never invisible).
 func (m *Model) dependencyLines(w int, inset lipgloss.Style) []string {
 	deps := m.ws.Dependencies()
-	lines := []string{"", inset.Render(theme.TextDim().Render(padTo("dependencies", reposNameCol)))}
 	if len(deps) == 0 {
-		return append(lines, inset.Render(theme.Hint().Render(
-			"none declared — add [[dependency]] in .dhi/workspace.toml")))
+		return nil // nothing to show, and nothing here to do about it
 	}
+	lines := []string{"", theme.SectionHeader().Render("DEPENDENCIES")}
 	dangling := map[string]bool{}
 	for _, d := range m.ws.DanglingDependencies() {
 		dangling[d.From+"→"+d.To] = true

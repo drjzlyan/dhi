@@ -132,6 +132,9 @@ func (m *Model) brainKey(key string) bool {
 		}
 		m.openDisplayDialog("memory · "+l.Agent, m.memoryLines(l.Agent))
 		return true
+	case "r":
+		m.openRecall()
+		return true
 	}
 	return false
 }
@@ -306,4 +309,51 @@ func ago(now, t time.Time) string {
 		return fmt.Sprintf("%dh", int(d.Hours()))
 	}
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
+}
+
+// openRecall asks what an agent would remember about something (F-192).
+func (m *Model) openRecall() {
+	rows, _ := m.agentRows()
+	if m.d.Recall == nil || len(rows) == 0 {
+		m.flash = "failed: no agent here has a memory to search"
+		return
+	}
+	ids, at := make([]string, len(rows)), 0
+	l := m.brainSelected()
+	for i, r := range rows {
+		ids[i] = r.id
+		if l != nil && l.Agent == r.id {
+			at = i
+		}
+	}
+	m.openFormDialog("what would it recall?", dlgRecall, "",
+		kit.NewTextField("about ", ""), kit.NewToggleField("agent ", ids, at))
+	m.dlgExtra = []string{theme.Hint().Render("it searches journal, notes, past work, lessons and the knowledge base, by word")}
+}
+
+func (m *Model) submitRecall() {
+	v := m.dform.Values()
+	q := strings.TrimSpace(v[0])
+	if q == "" {
+		m.dform.SetError("say what about")
+		return
+	}
+	m.dform.Busy = true
+	recall, ch, w := m.d.Recall, m.events, m.displayWidth()-6
+	go func() { // a long memory is indexed on first use
+		found, err := recall(v[1], q)
+		lines := []string{theme.TextDim().Render("“" + q + "”"), ""}
+		switch {
+		case err != nil:
+			lines = append(lines, theme.DangerText().Render(err.Error()))
+		case len(found) == 0:
+			lines = append(lines, "nothing it knows matches those words")
+		default:
+			for _, f := range found {
+				lines = append(lines, kit.WrapWords(f, w)...)
+				lines = append(lines, "")
+			}
+		}
+		ch <- settingsEvent{title: v[1] + " would recall", lines: lines}
+	}()
 }

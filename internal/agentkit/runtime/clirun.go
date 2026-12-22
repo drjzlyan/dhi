@@ -17,6 +17,7 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/budget"
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 	"github.com/drjzlyan/dhi/internal/agentkit/clirun"
+	"github.com/drjzlyan/dhi/internal/agentkit/codemode"
 	"github.com/drjzlyan/dhi/internal/agentkit/dhitools"
 	"github.com/drjzlyan/dhi/internal/agentkit/episode"
 	"github.com/drjzlyan/dhi/internal/agentkit/hooks"
@@ -24,6 +25,7 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/manifest"
 	"github.com/drjzlyan/dhi/internal/agentkit/mcpbridge"
 	"github.com/drjzlyan/dhi/internal/agentkit/pathscope"
+	"github.com/drjzlyan/dhi/internal/agentkit/recall"
 	"github.com/drjzlyan/dhi/internal/agentkit/skills"
 	"github.com/drjzlyan/dhi/internal/agentkit/standards"
 	"github.com/drjzlyan/dhi/internal/agentkit/trace"
@@ -113,6 +115,10 @@ func (r *Runtime) cliTurn(ctx context.Context, e *entry, trigger bus.Message, tl
 	hlog := &hookLog{}
 	hk := r.hookRunner(e, trigger, r.turnScopes(e, tt), hlog)
 	tt.hooks = hk
+	tt.step = func(tool string) { // F-193: a script's calls show like any other
+		r.liveEvent(ctx, clirun.StreamEvent{Kind: clirun.EventCommand, Detail: tool})
+		hlog.put(trace.Record{Kind: clirun.EventCommand, Detail: tool + " (from a script)"})
+	}
 	hooksConfig, dropHooksFile := r.nativeHooksFile(e, hk, trigger)
 	defer func() { dropHooksFile() }() // the file in force at the end (a failover swaps it)
 	serve := r.serveToolsFor(e, trigger, tt)
@@ -397,6 +403,7 @@ var cliRetryBackoff = 30 * time.Second
 // reaches it and none can miss it.
 func (r *Runtime) cliSpawnOnce(ctx context.Context, e *entry, trigger bus.Message, in spawnInput) (tasks.Run, []clirun.StreamEvent) {
 	run, events := r.spawnOnce(ctx, e, trigger, in)
+	r.liveSettle(ctx, max(run.TokensIn, 0)+max(run.TokensOut, 0), run.CostUSD)
 	if r.cfg.OnRun != nil {
 		calls := 0
 		for _, ev := range events {
@@ -638,6 +645,7 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 		}
 		events = append(events, ev)
 		stamps = append(stamps, time.Now().UTC())
+		r.liveEvent(ctx, ev)
 		if ev.Denied != "" && !in.quiet {
 			r.offerAccess(e.m.ID, trigger, ev.Denied)
 		}
@@ -907,10 +915,11 @@ func (r *Runtime) serveToolsFor(e *entry, trigger bus.Message, tt turnTools) *se
 		})
 		cancel()
 		if len(bridge.Tools()) > 0 {
+			served := r.bridgeHandler(bridge, tt)
 			if handler == nil {
-				handler = bridge
+				handler = served
 			} else {
-				handler = compositeHandler{dhi: handler, bridge: bridge}
+				handler = compositeHandler{dhi: handler, bridge: served}
 			}
 		}
 	}
@@ -1055,6 +1064,7 @@ func (r *Runtime) toolDeps(e *entry, trigger bus.Message, tt turnTools, gate fun
 		PlanUpdate:   tt.plan,
 		MemberRoots:  tt.memberRoots,
 		LessonRecord: tt.lesson,
+		Recall:       r.recallTool(e.m.ID),
 		WorkBranch:   tt.workBranch,
 		Access:       tt.access,
 		Secret:       r.secretSeam(e.m.ID),
@@ -1066,6 +1076,23 @@ func (r *Runtime) toolDeps(e *entry, trigger bus.Message, tt turnTools, gate fun
 		SettingCheck: r.cfg.SettingCheck,
 		OnPR:         r.prHook(e.m.ID, trigger),
 	}
+}
+
+// bridgeHandler serves the bridged tools themselves, or search and execute
+// over them (F-193, ADR-0053). In code mode the redaction and the plugin
+// hooks go round every call a script makes, in the order a direct call
+// gets them; the outer ones then see the script and its result. The CLI's
+// own hooks see only mcp_execute, so DHI fires all of them for these calls.
+func (r *Runtime) bridgeHandler(b *mcpbridge.Bridge, tt turnTools) mcp.Handler {
+	mode := r.tuning().MCPTools
+	if mode == MCPDirect || (mode != MCPCode && !codemode.Large(b.Tools())) {
+		return b
+	}
+	inner := b.Raw()
+	if r.cfg.Redact != nil {
+		inner = redactHandler{Handler: inner, redact: r.cfg.Redact}
+	}
+	return &codemode.Handler{Inner: hooks.Wrap(inner, tt.hooks.ForInner()), OnCall: tt.step}
 }
 
 // redactHandler scrubs known secret values from every tool result before
@@ -1105,7 +1132,7 @@ func (c compositeHandler) Tools() []mcp.ToolInfo {
 }
 
 func (c compositeHandler) CallTool(ctx context.Context, name string, args json.RawMessage) (string, bool, error) {
-	if strings.HasPrefix(name, mcpbridge.ToolPrefix) && c.bridge != nil {
+	if (strings.HasPrefix(name, mcpbridge.ToolPrefix) || codemode.Serves(name)) && c.bridge != nil {
 		return c.bridge.CallTool(ctx, name, args)
 	}
 	if c.dhi != nil {
@@ -1215,7 +1242,7 @@ func (r *Runtime) cliPromptMode(ctx context.Context, e *entry, trigger bus.Messa
 	}
 	sys = append(sys,
 		section{name: "lessons", text: r.lessonsBlock(e.m.ID, r.lessonQuery(trigger), lim), prio: 4, floor: 300},
-		section{name: "memory", text: r.memoryBlock(e.m.ID, lim), prio: 5, floor: 200},
+		section{name: "memory", text: r.memoryBlock(e.m.ID, r.lessonQuery(trigger), ep, lim), prio: 5, floor: 200},
 		section{name: "forge", text: r.forgeHint(e.m.ID), prio: 6},
 		section{name: "knowledge", text: r.knowledgeBlock(ctx, trigger.Text, lim), prio: 6},
 	)
@@ -1271,36 +1298,61 @@ func (r *Runtime) cliPromptMode(ctx context.Context, e *entry, trigger bus.Messa
 	return joinTagged(all[len(sys):]), joinTagged(all[:len(sys)])
 }
 
-// memoryBlock renders the agent's persistent context (M14 P1): the
-// journal tail and the notes file, within lim. Unavailable memory
-// degrades with a named line inside the block — the agent knows its
-// memory is dark, never silent.
-func (r *Runtime) memoryBlock(agentID string, lim promptLimits) string {
+// memoryBlock renders the agent's persistent context (M14 P1, F-192):
+// the newest journal entries, the notes, and the memories that match the
+// request, within lim. Unavailable memory degrades with a named line
+// inside the block — the agent knows its memory is dark, never silent.
+func (r *Runtime) memoryBlock(agentID, query string, ep *episode.Episode, lim promptLimits) string {
 	if r.cfg.Memory == nil {
 		return ""
 	}
 	var b strings.Builder
 	b.WriteString("\n\nYour memory (persistent across turns):")
 	journal, err := r.cfg.Memory.Journal(agentID, lim.journal)
+	shown := map[string]bool{}
 	if err != nil {
 		b.WriteString("\n- journal unavailable: " + err.Error())
 	} else if len(journal) > 0 {
 		b.WriteString("\nRecent journal:")
 		for _, en := range journal {
+			shown[en.Text] = true
 			b.WriteString("\n- [" + en.Kind + "] " + untrusted.Wrap("journal", truncateRunes(en.Text, lim.journalRunes)))
 		}
 	} else {
 		b.WriteString("\n- (journal empty — record durable lessons as you learn them)")
 	}
 	notes, err := r.cfg.Memory.ReadNotes(agentID)
+	notes = strings.TrimSpace(notes)
+	whole := runeLen(notes) <= lim.notes // cut notes: recall may bring back what the cut dropped
 	if err != nil {
 		b.WriteString("\n- notes unavailable: " + err.Error())
-	} else if strings.TrimSpace(notes) != "" {
+	} else if notes != "" {
 		// Head and tail (F-078): what was added last is visible too.
-		b.WriteString("\nNotes:\n" + untrusted.Wrap("notes", shrinkRunes(strings.TrimSpace(notes), lim.notes, false)))
+		b.WriteString("\nNotes:\n" + untrusted.Wrap("notes", shrinkRunes(notes, lim.notes, false)))
 	}
-	if digest, err := r.cfg.Memory.Digest(agentID); err == nil && strings.TrimSpace(digest) != "" && lim.journal > 0 {
-		// The rolled-up journal: older memory in brief, newest last.
+	items, warns, err := r.mem.Search(agentID, recall.Query{
+		Text: query, Limit: lim.recalled,
+		// Lessons and the knowledge base have their own sections.
+		Sources: []string{recall.Journal, recall.Notes, recall.Work},
+		Skip: func(it recall.Item) bool {
+			return it.Source == recall.Journal && shown[it.Text] || it.Source == recall.Notes && whole ||
+				it.Source == recall.Work && ep != nil && it.Ref == ep.Key
+		},
+	})
+	if err != nil {
+		warns = append(warns, "recall unavailable: "+err.Error())
+	}
+	for _, w := range warns {
+		b.WriteString("\n- " + w)
+	}
+	if len(items) > 0 {
+		var hits strings.Builder
+		for _, it := range items {
+			hits.WriteString("- " + it.Line(lim.recalledRunes) + "\n")
+		}
+		b.WriteString("\nFrom earlier, matched to this request (where two disagree, trust the newer one):\n" + untrusted.Wrap("recalled", hits.String()))
+	} else if digest, err := r.cfg.Memory.Digest(agentID); err == nil && strings.TrimSpace(digest) != "" {
+		// Nothing matched: the rolled-up journal in brief, newest last.
 		b.WriteString("\nOlder journal (digest):\n" + untrusted.Wrap("journal-digest", shrinkRunes(strings.TrimSpace(digest), lim.notes/2, true)))
 	}
 	return b.String()

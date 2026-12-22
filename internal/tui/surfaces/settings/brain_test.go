@@ -138,3 +138,29 @@ func TestBrainMemoryView(t *testing.T) {
 		}
 	}
 }
+
+func TestBrainShowsWhatAnAgentWouldRecall(t *testing.T) {
+	m, _ := brainSurface(t)
+	feed(m, "r")
+	if !strings.Contains(m.flash, "failed") {
+		t.Fatal("r without a memory must say so")
+	}
+	var asked []string
+	m.d.Recall = func(agent, q string) ([]string, error) {
+		asked = append(asked, agent+": "+q)
+		return []string{"[2026-03-02 journal, lesson] dedupe on event.id"}, nil
+	}
+	feed(m, "r", "enter")
+	if len(asked) != 0 {
+		t.Fatal("an empty question was asked")
+	}
+	m.HandleKey("paste:stripe retries")
+	feed(m, "enter")
+	drainDialogEvent(t, m)
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "would recall") || !strings.Contains(v, "dedupe on event.id") {
+		t.Fatalf("answer not shown:\n%s", v)
+	}
+	if len(asked) != 1 || !strings.HasSuffix(asked[0], ": stripe retries") {
+		t.Errorf("asked %q", asked)
+	}
+}

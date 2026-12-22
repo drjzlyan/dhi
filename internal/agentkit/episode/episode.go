@@ -354,3 +354,9 @@ func (s *Store) Delete(agent, key string) error {
 	}
 	return nil
 }
+
+// Files lists an agent's episode files, for a caller that caches List.
+func (s *Store) Files(agent string) []string {
+	fs, _ := filepath.Glob(filepath.Join(s.root, unsafeRe.ReplaceAllString(agent, "_"), "*.json"))
+	return fs
+}

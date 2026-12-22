@@ -9,8 +9,10 @@ import (
 
 	"github.com/drjzlyan/dhi/internal/agentkit/behavior"
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
+	"github.com/drjzlyan/dhi/internal/agentkit/clirun"
 	"github.com/drjzlyan/dhi/internal/agentkit/dhitools"
 	"github.com/drjzlyan/dhi/internal/agentkit/episode"
+	"github.com/drjzlyan/dhi/internal/agentkit/live"
 	"github.com/drjzlyan/dhi/internal/agentkit/tools"
 	"github.com/drjzlyan/dhi/internal/sandbox"
 	"github.com/drjzlyan/dhi/internal/tasks"
@@ -47,6 +49,8 @@ func (r *Runtime) ReadOnlyTurn(ctx context.Context, agentID string, trigger bus.
 		// make "read-only" a promise nothing keeps.
 		return refuse("/%s needs a read-only run and %s has none (%s); nothing was started", mode, e.cli.Name, e.cli.ReadOnlyWhy)
 	}
+	lt := r.liveQueue(agentID, trigger)
+	defer r.liveEnd(lt)
 	r.waitStart(trigger.Channel)
 	e.turnMu.Lock()
 	r.waitDone(trigger.Channel)
@@ -56,6 +60,8 @@ func (r *Runtime) ReadOnlyTurn(ctx context.Context, agentID string, trigger bus.
 	defer r.workDone(key)
 	ctx, release := r.cancellable(ctx, key)
 	defer release()
+	ctx, done := r.liveStart(ctx, lt, live.PhasePlanning)
+	defer done()
 	r.workStart(agentKey(agentID))
 	defer r.workDone(agentKey(agentID))
 
@@ -87,6 +93,9 @@ func (r *Runtime) ReadOnlyTurn(ctx context.Context, agentID string, trigger bus.
 	}
 	serve := r.serveToolsFor(e, trigger, turnTools{
 		plan: seam, readOnly: true, memberRoots: r.memberRoots(task), task: task.Slug,
+		step: func(tool string) {
+			r.liveEvent(ctx, clirun.StreamEvent{Kind: clirun.EventCommand, Detail: tool})
+		},
 	})
 	if serve == nil && mode == behavior.ModePlan {
 		return refuse("/plan needs DHI's plan_update tool and %s cannot be given DHI's tools in this workspace; nothing was started", e.cli.Name)

@@ -1174,4 +1174,13 @@ Tracker: `docs/gaps.md` (one checkbox per gap; that file is the source of truth)
 - [x] F-186 dialogs own the keys; a task starts from its title
 - [x] F-187 search as you type, over the editor
 - [x] F-188 channels follow the newest message, docked composer, help and status row order
-- [ ] F-189 the crew, live (proposed; waiting for the user's go-ahead)
+
+## M40 — The place you come back to (session 75)
+
+- [x] F-189 the crew, live
+- [x] F-190 describe a team, review it, hire it
+- [x] F-191 skills for this project
+- [x] F-192 agents recall what matters
+- [x] F-193 many MCP tools, two tool definitions (ADR-0053)
+- [x] F-194 what got done, and what to do next
+- [x] F-195 one look for selection, dialogs and paths

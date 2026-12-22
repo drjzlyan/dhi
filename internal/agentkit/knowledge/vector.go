@@ -162,3 +162,12 @@ func Similarity(docs []string, query string) []float64 {
 	}
 	return newVectorIndex(docs).similarity(query)
 }
+
+// Index is a corpus indexed once and queried many times (F-192).
+type Index struct{ ix *vectorIndex }
+
+// NewIndex indexes docs.
+func NewIndex(docs []string) *Index { return &Index{newVectorIndex(docs)} }
+
+// Similarity scores each doc against query, in [0,1].
+func (i *Index) Similarity(query string) []float64 { return i.ix.similarity(query) }

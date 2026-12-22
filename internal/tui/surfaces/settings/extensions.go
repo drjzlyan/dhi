@@ -85,6 +85,7 @@ type extState struct {
 	picker           *kit.Palette          // plugin / add-server picker
 	assign           *assignState
 	queue            []assign.Item // more items to assign after this one
+	sug              suggestState
 }
 
 // extEvent carries an async fetch result to the loop.
@@ -145,13 +146,14 @@ func sourceLabel(src string) string {
 
 func (m *Model) skillsView(w int) []string {
 	out := []string{theme.TextDim().Render("Agent Skills (SKILL.md) your bots can use · i install from GitHub, a git URL or a folder"), ""}
+	out = append(out, m.suggestView(w)...)
 	rows := m.skillRows()
 	if len(rows) == 0 {
 		return append(out, theme.TextDim().Render("(no skills — press i to install one)"))
 	}
 	st := &m.extState
 	st.skillCur = min(st.skillCur, len(rows)-1)
-	from, to := window(len(rows), st.skillCur, m.listRows(4))
+	from, to := window(len(rows), st.skillCur, max(m.listRows(4)-m.suggestRows(), 3))
 	if from > 0 {
 		out = append(out, theme.TextMuted().Render(fmt.Sprintf("  ↑ %d more", from)))
 	}
@@ -159,7 +161,7 @@ func (m *Model) skillsView(w int) []string {
 		r := rows[i]
 		label := padTo(kit.ClipEllipsis(r.k.Slug, 23), 24)
 		mark, name := "  ", theme.TextStyle().Render(label)
-		if i == st.skillCur {
+		if i == st.skillCur && !st.sug.focus {
 			mark = theme.AccentText().Render(theme.GlyphCursor) + " "
 			name = theme.AccentText().Render(label)
 		}
@@ -172,7 +174,7 @@ func (m *Model) skillsView(w int) []string {
 		}
 		line := mark + name + theme.TextMuted().Render(padTo(sourceLabel(r.source), 17)) + who
 		out = append(out, kit.ClipEllipsis(line, w))
-		if i == st.skillCur {
+		if i == st.skillCur && !st.sug.focus {
 			out = append(out, "    "+theme.Hint().Render(kit.ClipEllipsis(r.k.Description, w-4)))
 		}
 	}
@@ -190,6 +192,9 @@ func (m *Model) skillsView(w int) []string {
 }
 
 func (m *Model) skillsKey(key string) bool {
+	if m.suggestKey(key) {
+		return true
+	}
 	rows := m.skillRows()
 	st := &m.extState
 	var sel *skillRow
@@ -695,10 +700,7 @@ func (m *Model) pickerKey(key string) {
 	e := m.ext()
 	switch d := picked.Data.(type) {
 	case install.PluginEntry:
-		m.openFormDialog("install plugin "+d.Name, dlgPluginScope, "",
-			kit.NewToggleField("install for", e.scopeNames(), 0))
-		m.dlgExtra = []string{"", theme.TextDim().Render(d.Description), theme.Hint().Render(d.Source.String())}
-		m.pendingPlugin = &d
+		m.openPluginInstall(d)
 	case string:
 		switch d {
 		case "url":
@@ -716,6 +718,15 @@ func (m *Model) pickerKey(key string) {
 			m.openInstallSource()
 		}
 	}
+}
+
+// openPluginInstall asks where to install a catalog plugin; the fetch and
+// the full preview come after.
+func (m *Model) openPluginInstall(d install.PluginEntry) {
+	m.openFormDialog("install plugin "+d.Name, dlgPluginScope, "",
+		kit.NewToggleField("install for", m.ext().scopeNames(), 0))
+	m.dlgExtra = []string{"", theme.TextDim().Render(d.Description), theme.Hint().Render(d.Source.String())}
+	m.pendingPlugin = &d
 }
 
 func (m *Model) submitPluginScope() {

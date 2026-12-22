@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/drjzlyan/dhi/internal/tui/kit"
+	"github.com/drjzlyan/dhi/internal/tui/surfaces"
 	"github.com/drjzlyan/dhi/internal/tui/theme"
 )
 
@@ -46,6 +47,24 @@ func TestPaletteOffersEveryStep(t *testing.T) {
 	a.Update(keyPress("enter"))
 	if *nexts != 1 || !a.gateActive() {
 		t.Fatalf("redo a done step from the palette: next=%d gate=%v", *nexts, a.gateActive())
+	}
+}
+
+// A command cmd added may open a dialog too (F-190): it shows on the pick,
+// not on the next key press.
+func TestPaletteCommandOpensItsDialogAtOnce(t *testing.T) {
+	a, _ := setupApp(t, 1, 2)
+	a.AddCommand(surfaces.Command{Group: "Team", Title: "Zebra dialog", Run: func() tea.Cmd {
+		a.QueueGate(&stubGate{})
+		return nil
+	}})
+	a.Update(keyPress("ctrl+p"))
+	for _, r := range "zebra" {
+		a.Update(keyPress(string(r)))
+	}
+	a.Update(keyPress("enter"))
+	if !a.gateActive() {
+		t.Fatal("the dialog waited for another key")
 	}
 }
 

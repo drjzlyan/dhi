@@ -233,6 +233,16 @@ type Runner struct {
 	skipped map[string]bool
 }
 
+// ForInner is the runner for calls the vendor CLI cannot see, such as the
+// ones a script makes (F-193): with Native it would leave them to hooks
+// the CLI only fires for calls of its own.
+func (r *Runner) ForInner() *Runner {
+	if r == nil || !r.Native {
+		return r
+	}
+	return &Runner{Plugins: r.Plugins, Scopes: r.Scopes, Exec: r.Exec, Dir: r.Dir, Env: r.Env, Session: r.Session, Record: r.Record}
+}
+
 // Active reports whether any hook could fire for the event.
 func (r *Runner) Active(ev Event) bool {
 	if r == nil {

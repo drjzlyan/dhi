@@ -189,3 +189,23 @@ func TestNoWorkspaceKeysExplain(t *testing.T) {
 		t.Fatalf("hints = %v", hints)
 	}
 }
+
+// F-194: new results are one line and one key; without any, neither shows.
+func TestStartPageNamesNewResults(t *testing.T) {
+	m, _ := newStartEditor(t)
+	fresh, opened := "2 ready to review", 0
+	m.start.Fresh, m.start.OpenCrew = func() string { return fresh }, func() { opened++ }
+	if v := plainView(m); !strings.Contains(v, "NEW RESULTS") || !strings.Contains(v, fresh) {
+		t.Fatalf("the start page does not say it:\n%s", v)
+	}
+	feed(m, "w")
+	fresh = ""
+	feed(m, "w")
+	if opened != 1 || strings.Contains(plainView(m), "NEW RESULTS") {
+		t.Fatalf("opened %d times", opened)
+	}
+	m.Resize(72, 30) // the page fits its pane: no text cut at the edge
+	if v := plainView(m); !strings.Contains(v, "c start") {
+		t.Errorf("cut off:\n%s", v)
+	}
+}

@@ -30,10 +30,12 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/knowledge"
 	"github.com/drjzlyan/dhi/internal/agentkit/lessons"
 	"github.com/drjzlyan/dhi/internal/agentkit/library"
+	"github.com/drjzlyan/dhi/internal/agentkit/live"
 	"github.com/drjzlyan/dhi/internal/agentkit/manifest"
 	"github.com/drjzlyan/dhi/internal/agentkit/mcpserver"
 	"github.com/drjzlyan/dhi/internal/agentkit/memory"
 	"github.com/drjzlyan/dhi/internal/agentkit/org"
+	"github.com/drjzlyan/dhi/internal/agentkit/recall"
 	"github.com/drjzlyan/dhi/internal/agentkit/scopes"
 	"github.com/drjzlyan/dhi/internal/agentkit/setprop"
 	"github.com/drjzlyan/dhi/internal/agentkit/standards"
@@ -226,7 +228,8 @@ type Runtime struct {
 
 	cons consolidator // daily lesson consolidation (F-068)
 
-	cal *calibration // runes-per-token fit per CLI and model (F-135)
+	mem *recall.Store // what each agent knows, searchable (F-192)
+	cal *calibration  // runes-per-token fit per CLI and model (F-135)
 
 	// offering dedupes the access cards raised from sandbox denials
 	// (F-087): agent|path → a card is pending.
@@ -240,11 +243,13 @@ type Runtime struct {
 
 	// work tracks in-flight turns per thread so the board can show a
 	// live "working" indicator (F-035 Part D). Key: channel + "#" + root.
-	workMu  sync.Mutex
-	work    map[string]int
-	cancels map[string]map[int]context.CancelFunc // workKey → in-flight turns (F-073)
-	nextCxl int
-	waiting map[string]int // channel → turns queued behind a busy agent (F-117)
+	workMu   sync.Mutex
+	work     map[string]int
+	cancels  map[string]map[int]context.CancelFunc // workKey → in-flight turns (F-073)
+	nextCxl  int
+	waiting  map[string]int      // channel → turns queued behind a busy agent (F-117)
+	live     map[int64]*liveTurn // turns queued and in flight (F-189)
+	nextLive int64
 
 	// prepared remembers each verify directory's dependency install by
 	// lockfile fingerprint (F-076), so prepare runs once per change.
@@ -472,6 +477,7 @@ func New(cfg Config, roster []*manifest.Agent) (*Runtime, error) {
 		return nil, fmt.Errorf("runtime: config.Sandbox is required (pass sandbox.Noop{} to opt out explicitly)")
 	}
 	r := &Runtime{cfg: cfg, agents: map[string]*entry{}, roster: make(chan struct{}, 1), cal: newCalibration(cfg.WS.Root)}
+	r.mem = recallStore(cfg)
 	// Admit each rostered CLI's state + binary roots into the OS sandbox
 	// BEFORE guards capture the adapter: claude lives under ~/.local and
 	// writes ~/.claude — the workspace jail alone denies its exec (exit
@@ -1006,6 +1012,8 @@ func (r *Runtime) Turn(ctx context.Context, agentID string, trigger bus.Message)
 	if !ok {
 		return fmt.Errorf("runtime: unknown agent %q", agentID)
 	}
+	lt := r.liveQueue(agentID, trigger)
+	defer r.liveEnd(lt)
 	r.waitStart(trigger.Channel)
 	e.turnMu.Lock()
 	r.waitDone(trigger.Channel)
@@ -1035,6 +1043,8 @@ func (r *Runtime) Turn(ctx context.Context, agentID string, trigger bus.Message)
 	defer r.workDone(key)
 	ctx, release := r.cancellable(ctx, key)
 	defer release()
+	ctx, done := r.liveStart(ctx, lt, live.PhaseWorking)
+	defer done()
 	r.workStart(agentKey(agentID))
 	defer r.workDone(agentKey(agentID))
 
@@ -1054,6 +1064,7 @@ func (r *Runtime) Turn(ctx context.Context, agentID string, trigger bus.Message)
 	if err != nil && !errors.Is(err, errAlerted) && ctx.Err() == nil {
 		r.alert(trigger, agentID, "I couldn't finish: "+err.Error())
 	}
+	r.livePhase(lt, live.PhaseLearning)
 	r.markLessonsUsed(agentID, trigger)
 	r.reflect(context.WithoutCancel(ctx), e, trigger, tl)
 	r.ReleaseReady(context.WithoutCancel(ctx)) // F-071: unblocked sub-cards start now

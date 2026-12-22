@@ -101,6 +101,19 @@ var names = []string{
 	"Piper", "Quinn", "Remy", "Skye", "Theo", "Uri", "Vale", "Wade",
 }
 
+// FreeName is the first pool name whose id is not taken.
+func FreeName(taken func(id string) bool) (name, id string) {
+	for i := 0; ; i++ {
+		name = names[i%len(names)]
+		if round := i / len(names); round > 0 {
+			name += strconv.Itoa(round + 1)
+		}
+		if id = strings.ToLower(name); !taken(id) {
+			return name, id
+		}
+	}
+}
+
 // rolePersonas is the persona rotation per role; the first fits the role.
 var rolePersonas = map[string][]string{
 	"lead":            {"mentor", "pragmatic"},
@@ -158,21 +171,8 @@ func Compose(c Counts, opt Options) ([]Template, error) {
 	}
 
 	used := map[string]bool{}
-	next := 0
 	newEmployee := func(role string, n int) Employee {
-		var name, id string
-		for {
-			base := names[next%len(names)]
-			if round := next / len(names); round > 0 {
-				base += strconv.Itoa(round + 1)
-			}
-			next++
-			id = strings.ToLower(base)
-			if !used[id] && !agentTaken(id) {
-				name = base
-				break
-			}
-		}
+		name, id := FreeName(func(id string) bool { return used[id] || agentTaken(id) })
 		used[id] = true
 		persona := PersonaFor(role, n)
 		if opt.Persona != "" {

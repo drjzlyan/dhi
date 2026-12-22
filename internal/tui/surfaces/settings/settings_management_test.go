@@ -45,6 +45,9 @@ func drainDialogEvent(t *testing.T, m *Model) {
 	select {
 	case ev := <-m.events:
 		m.Update(ev)
+		if ev.sug != nil { // suggestions load beside whatever is awaited
+			drainDialogEvent(t, m)
+		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("no dialog outcome within timeout")
 	}

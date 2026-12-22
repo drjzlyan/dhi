@@ -1,0 +1,183 @@
+package wizard
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"charm.land/bubbletea/v2"
+
+	"github.com/drjzlyan/dhi/internal/agentkit/starter"
+	"github.com/drjzlyan/dhi/internal/agentkit/teamgen"
+)
+
+type draftFixture struct {
+	*teamFixture
+	reqs  []teamgen.Request
+	eng   []string
+	hired []teamgen.Draft
+	err   error
+	hire  error
+}
+
+func newDraftFixture(t *testing.T) *draftFixture {
+	f := &draftFixture{teamFixture: newTeamFixture(t)}
+	f.env.DraftTeam = func(ctx context.Context, engine string, r teamgen.Request) (teamgen.Draft, error) {
+		f.reqs, f.eng = append(f.reqs, r), append(f.eng, engine)
+		if f.err != nil {
+			return teamgen.Draft{}, f.err
+		}
+		return teamgen.Draft{Team: "billing", Lead: "Mira", Summary: "Small and careful.", Members: []teamgen.Member{
+			{Name: "Mira", Role: "lead", Persona: "mentor", Focus: "Plans the billing API.", Why: "a plan first"},
+			{Name: "Bo", Role: "backend", Persona: "pragmatic", Skills: []string{"docs"}, Focus: "Owns invoices."},
+		}}, nil
+	}
+	f.env.HireTeam = func(d teamgen.Draft) ([]starter.Result, error) {
+		if f.hire != nil {
+			return nil, f.hire
+		}
+		f.hired = append(f.hired, d)
+		return []starter.Result{{Team: d.Team, Created: []string{"mira", "bo"}, TeamCreated: true}}, nil
+	}
+	return f
+}
+
+// submit presses enter without running what it queued, and returns that.
+func submit(t *testing.T, m *Model) tea.Cmd {
+	t.Helper()
+	m.HandleKey("enter")
+	c := m.TakeCmd()
+	if c == nil {
+		t.Fatalf("no draft was started:\n%s", plain(m))
+	}
+	return c
+}
+
+// toDescribe opens the flow with the CLIs detected.
+func (f *draftFixture) toDescribe(t *testing.T) *Model {
+	t.Helper()
+	m := f.toTeam(t)
+	s := m.cur().(*teamStep)
+	if c := s.Enter(); c != nil {
+		s.Update(c())
+	}
+	key(m, "enter")
+	if !s.draft.open {
+		t.Fatalf("describe did not open:\n%s", plain(m))
+	}
+	return m
+}
+
+func TestDescribeDraftsReviewsAndHires(t *testing.T) {
+	f := newDraftFixture(t)
+	m := f.toDescribe(t)
+	key(m, "enter")
+	if len(f.reqs) != 0 || !strings.Contains(plain(m), "say what you are building first") {
+		t.Fatalf("an empty description started a draft:\n%s", plain(m))
+	}
+	key(m, "paste:a billing API", "enter")
+	got := plain(m)
+	for _, want := range []string{"Meet billing", "Mira", "leads the team", "Plans the billing API.", "Owns invoices.", "why: a plan first"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("review misses %q:\n%s", want, got)
+		}
+	}
+	if f.reqs[0].Description != "a billing API" || f.eng[0] != "cli:claude" || len(f.hired) != 0 {
+		t.Fatalf("req %+v on %v, hired %d", f.reqs, f.eng, len(f.hired))
+	}
+	// Ask for a change: the draft and the words go back.
+	key(m, "c", "paste:add security", "enter")
+	if r := f.reqs[1]; r.Change != "add security" || r.Prev == nil || r.Prev.Team != "billing" {
+		t.Errorf("change request = %+v", r)
+	}
+	key(m, "x") // drop the lead
+	key(m, "enter")
+	if len(f.hired) != 1 || len(f.hired[0].Members) != 1 || f.hired[0].Lead != "" {
+		t.Fatalf("hired = %+v", f.hired)
+	}
+	if len(f.applied)+len(f.composed) != 0 {
+		t.Error("a ready-made team was created as well")
+	}
+}
+
+func TestDescribeCancelAndFailureKeepTheWords(t *testing.T) {
+	f := newDraftFixture(t)
+	m := f.toDescribe(t)
+	key(m, "paste:a billing API")
+	late := submit(t, m)
+	key(m, "esc")
+	run(m, late)
+	s := m.cur().(*teamStep)
+	if s.draft.draft != nil || s.draft.running || s.draft.in.Value != "a billing API" {
+		t.Fatalf("a cancelled draft arrived anyway:\n%s", plain(m))
+	}
+	f.err = errors.New("claude is not signed in")
+	key(m, "enter")
+	if !strings.Contains(plain(m), "claude is not signed in") {
+		t.Errorf("the failure is not shown:\n%s", plain(m))
+	}
+	f.err, f.hire = nil, errors.New("disk full")
+	key(m, "enter")
+	key(m, "enter")
+	if m.cur().ID() != "team" || !strings.Contains(plain(m), "disk full") || s.draft.draft == nil {
+		t.Errorf("a failed hire lost the draft:\n%s", plain(m))
+	}
+}
+
+func TestDescribeWithoutACLIStartsOnReadyMadeTeams(t *testing.T) {
+	f := newDraftFixture(t)
+	f.env.DetectCLIs = func() map[string]string { return map[string]string{} }
+	m := f.toTeam(t)
+	s := m.cur().(*teamStep)
+	s.Update(s.Enter()())
+	if s.isDescribe() {
+		t.Errorf("describe is preselected with no CLI to write it:\n%s", plain(m))
+	}
+}
+
+func TestLeavingTheStepCancelsTheDraft(t *testing.T) {
+	for _, leave := range []string{"ctrl+b", "ctrl+x"} {
+		f := newDraftFixture(t)
+		var ctx context.Context
+		f.env.DraftTeam = func(c context.Context, _ string, _ teamgen.Request) (teamgen.Draft, error) {
+			ctx = c
+			return teamgen.Draft{}, c.Err()
+		}
+		m := f.toDescribe(t)
+		key(m, "paste:x")
+		c := submit(t, m)
+		key(m, leave)
+		run(m, c)
+		if ctx == nil || ctx.Err() == nil {
+			t.Errorf("%s left the draft running", leave)
+		}
+	}
+}
+
+func TestDescribeWaitsForTheCLILookup(t *testing.T) {
+	f := newDraftFixture(t)
+	m := f.toTeam(t)
+	s := m.cur().(*teamStep)
+	lookup := s.Enter() // the answer has not arrived
+	key(m, "enter", "paste:a billing API", "enter")
+	if len(f.reqs) != 0 || !strings.Contains(plain(m), "finding your coding CLI") {
+		t.Fatalf("did not wait for the lookup:\n%s", plain(m))
+	}
+	run(m, lookup)
+	if len(f.reqs) != 1 || s.draft.draft == nil {
+		t.Errorf("the draft did not start once the CLI was found:\n%s", plain(m))
+	}
+}
+
+func TestDescribeReviewFoldsOnAShortTerminal(t *testing.T) {
+	f := newDraftFixture(t)
+	m := f.toDescribe(t)
+	key(m, "paste:a billing API", "enter")
+	s := m.cur().(*teamStep)
+	s.SetRows(7)
+	got := strings.Join(s.View(70, 0), "\n")
+	if !strings.Contains(got, "Plans the billing API.") || strings.Contains(got, "Owns invoices.") || !strings.Contains(got, "Bo") {
+		t.Errorf("folded review:\n%s", got)
+	}
+}

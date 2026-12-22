@@ -52,7 +52,7 @@ func TestWriteSlotsRefusesACLIWithoutAReadOnlyMode(t *testing.T) {
 	cop, _ := h.rt.cfg.CLIs.Get("copilot")
 	h.rt.agents["scout"].cli = cop
 	_, err := h.rt.WriteSlots(context.Background(), "scout", writeReq())
-	if err == nil || !strings.Contains(err.Error(), "has no read-only mode") || !strings.Contains(err.Error(), "write them yourself") {
+	if err == nil || !strings.Contains(err.Error(), "has no read-only mode") || !strings.Contains(err.Error(), "do it yourself") {
 		t.Fatalf("must refuse by name, got %v", err)
 	}
 	if _, serr := os.Stat(filepath.Join(h.dumpDir, "spawn-1")); serr == nil {

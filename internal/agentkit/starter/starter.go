@@ -29,6 +29,7 @@ type Employee struct {
 	Role    string
 	Persona string
 	Skills  []string
+	Focus   string // its job on this project (F-190); the manifest's own instructions
 }
 
 // Template is a team blueprint.
@@ -159,7 +160,8 @@ func build(lib *library.Store, e Employee) (*manifest.Agent, error) {
 	a := &manifest.Agent{
 		ID: e.ID, Name: e.Name, Model: manifest.ModelDefault,
 		Role: e.Role, Persona: e.Persona, Skills: append([]string(nil), e.Skills...),
-		Tools: append([]string(nil), role.Tools...),
+		Tools:  append([]string(nil), role.Tools...),
+		System: e.Focus,
 	}
 	policy, err := library.PolicyPresetJSON(role.Preset)
 	if err != nil {

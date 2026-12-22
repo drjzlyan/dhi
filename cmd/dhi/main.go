@@ -30,6 +30,7 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/budget"
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 	"github.com/drjzlyan/dhi/internal/agentkit/clirun"
+	"github.com/drjzlyan/dhi/internal/agentkit/codemode"
 	"github.com/drjzlyan/dhi/internal/agentkit/crew"
 	"github.com/drjzlyan/dhi/internal/agentkit/dhitools"
 	"github.com/drjzlyan/dhi/internal/agentkit/episode"
@@ -92,6 +93,10 @@ func main() {
 	if editshim.IsShim(os.Args[0]) {
 		os.Exit(editshim.RunShim(os.Args[1:], os.Getenv, func(s string) { fmt.Fprintln(os.Stderr, s) }))
 	}
+	// F-193: started to run one agent script, with nothing but a pipe.
+	if codemode.IsWorker(os.Args[0]) {
+		os.Exit(codemode.Worker(os.Stdin, os.Stdout))
+	}
 	// F-090/F-091: your own instructions, skills and registry, read in
 	// every workspace.
 	if cred, err := credstore.DefaultPath(); err == nil {
@@ -148,17 +153,7 @@ func runTUI() (relaunch bool) {
 
 	// The boot audit resolves everything up front (F-011 / ADR-0011):
 	// proceed, or block with named reasons.
-	decision := boot.Audit(boot.Input{
-		CWD:      cwd,
-		UserCfg:  userCfg,
-		GOOS:     runtime.GOOS,
-		LookPath: exec.LookPath,
-		PATH:     hostenv.Get("PATH"),
-		Getenv:   hostenv.Get,
-		// Skills agents read (ADR-0043): yours, other tools' and the
-		// built-ins written out for them.
-		ReadOnly: nonEmpty(library.UserSkillsDir, library.AgentsSkillsDir, library.BuiltinSkillsDir),
-	})
+	decision := boot.Audit(bootInput(cwd, userCfg))
 
 	// Surfaces are built against the validated state (a blocked boot
 	// never renders them; the gate owns the body until quit).
@@ -425,6 +420,16 @@ func runTUI() (relaunch bool) {
 			}
 			settingsDeps.Lessons = lessons.Open(ws.Root)
 			settingsDeps.Memory = memory.Open(ws)
+			if agentRT != nil {
+				settingsDeps.Recall = func(agent, query string) ([]string, error) {
+					items, warns, err := agentRT.Recall(agent, query, 10)
+					out := append([]string(nil), warns...)
+					for _, it := range items {
+						out = append(out, it.Line(0))
+					}
+					return out, err
+				}
+			}
 			settingsDeps.Forge = forge.Open(ws.Root)          // F-069 PROPOSALS
 			settingsDeps.SkillProps = skillprop.Open(ws.Root) // F-091 suggested skills
 			settingsDeps.SetProps = setprop.Open(ws.Root)     // F-070 settings proposals
@@ -490,6 +495,17 @@ func runTUI() (relaunch bool) {
 				appRef.OpenSettingsSection("SETUP")
 			}
 		},
+		Fresh: func() string {
+			if appRef == nil {
+				return ""
+			}
+			return appRef.FreshResults()
+		},
+		OpenCrew: func() {
+			if appRef != nil {
+				appRef.ShowCrew()
+			}
+		},
 	}))
 	// Settings → SETUP (F-108): every step, re-runnable, and a full reset.
 	settingsDeps.Setup = func() []kit.ChecklistItem { return checklist }
@@ -549,6 +565,7 @@ func runTUI() (relaunch bool) {
 				return appRef.OpenInEditor(paths)
 			},
 			Working:      agentRT.Working,
+			Crew:         agentRT, // nil-safe
 			AgentWorking: agentRT.AgentWorking,
 			// F-182: the card's own branch once it has one; before that the
 			// template with the task's symbols and any AI part as an
@@ -741,12 +758,14 @@ func runTUI() (relaunch bool) {
 		appRef.QueueGate(newWizard())
 		return nil
 	}
+	describing := false // F-190: "Describe a team" opens the step on the words
 	runStep = func(id string) {
 		if decision.Block != "" || appRef == nil {
 			return
 		}
 		env := newSetupEnv(cwd, ws, userCfg, cfg.Conventions, cfg.Engine, identityFn, cliLook,
 			func() { startLesson("tour") })
+		env.DescribeTeam = describing
 		before := pendingCount(checklist)
 		w := wizard.Single(env, version.Version, loadSetupState(ws), id, func() {
 			refreshChecklist()
@@ -766,6 +785,18 @@ func runTUI() (relaunch bool) {
 		appRef.QueueGate(w)
 	}
 	a.SetSetup(func() []kit.ChecklistItem { return checklist }, runStep)
+	if ws != nil && decision.Block == "" {
+		a.AddCommand(surfaces.Command{Group: "Team", Title: "Describe a team: say what you are building", Run: func() tea.Cmd {
+			describing = true
+			runStep("team")
+			describing = false
+			return nil
+		}})
+		a.AddCommand(surfaces.Command{Group: "Team", Title: "Recommend skills for this project", Run: func() tea.Cmd {
+			a.ShowSuggestions()
+			return nil
+		}})
+	}
 	// A tool installed in another terminal, or a changed shell profile,
 	// reaches DHI without a restart (F-109).
 	for _, name := range settings.ThemeNames() { // saved like the Settings row (F-116)
@@ -1022,6 +1053,7 @@ func newSetupEnv(cwd string, ws *workspace.Workspace, userCfg string,
 		}
 		return starter.ApplyAll(w, o, library.Open(w), tpls)
 	}
+	wireTeamDraft(env, userCfg, cliLook)
 	// Integrations step (ADR-0043): the vendors' official plugins from the
 	// marketplace, given to the bots they fit.
 	env.IntegrationRows = func() []wizard.IntegrationRow { return integrationRows(env.Root) }
@@ -1605,6 +1637,7 @@ func liveTuning(userCfg, wsCfg string, boot settings.Config, identityFn gitcore.
 			Resume:         c.Agents.Resume,
 			Autonomy:       c.Agents.Autonomy,
 			AllowNativeWeb: c.Agents.NativeWeb == settings.WebAllow,
+			MCPTools:       c.Agents.MCPTools,
 			MaxIterations:  c.Agents.MaxIterations,
 			Stall:          time.Duration(c.Agents.StallSeconds) * time.Second,
 			Reflect:        c.Agents.Reflect,
