@@ -29,6 +29,7 @@ func TestCodexBuildArgs(t *testing.T) {
 		"-m", "gpt-5",
 		"--sandbox", "danger-full-access",
 		"--dangerously-bypass-approvals-and-sandbox",
+		"-c", "features.apps=false", "-c", "features.skill_mcp_dependency_install=false",
 		"<dhi-system>\nsys\n</dhi-system>\n\nfix the bug",
 	}
 	if len(got) != len(want) {

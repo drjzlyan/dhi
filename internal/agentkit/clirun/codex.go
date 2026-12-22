@@ -89,6 +89,9 @@ var Codex = &CLI{
 		if !in.ReadOnly {
 			args = append(args, "--dangerously-bypass-approvals-and-sandbox")
 		}
+		// The user's own servers go off first (F-197): the table would
+		// wipe DHI's entry if it came after it.
+		args = append(args, codexOwnMCPArgs(in.OwnMCPOff)...)
 		// IDE tools (F-028): register DHI's loopback endpoint inline via
 		// `-c mcp_servers.dhi.url=...` (no config file needed).
 		args = append(args, CodexMCPArgs(in.MCPConfig, in.MCPURL)...)
@@ -142,6 +145,8 @@ var Codex = &CLI{
 	// tool call through the loopback server).
 	MCPOK:         true,
 	MCPConfigArgs: CodexMCPArgs,
+	ListOwnMCP:    codexListOwnMCP,
+	OwnMCPOff:     codexOwnMCPOff,
 }
 
 // CodexMCPArgs builds the inline `-c` override registering DHI's

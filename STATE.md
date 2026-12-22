@@ -10,7 +10,9 @@
 - F-194: "new" is measured against `.dhi/tmp/crew-seen.json`, fixed while CREW is open.
 - Bug found live and fixed: `[`/`]` typed in the composer switched sections (in v0.7.0 too).
 - F-196 (follow-up PR after #26 merged; user's yes): read-only turns ask before each MCP call, even with network on `auto`. They ask per tool under `tools.ReadOnlyMCP`, because an "always" remembered for `network` would otherwise answer silently.
-- Open, older than F-196 (see its "Known gaps"): `ReadOnlyTurn` passes no plugin hooks; codex loads the user's own MCP servers from `CODEX_HOME`.
+- Open, older than F-196 (see its "Known gaps"): `ReadOnlyTurn` passes no plugin hooks.
+- F-197: before each codex spawn DHI runs `codex mcp list --json` in the run's folder and sandbox and switches every server off with one `mcp_servers={…}` override, placed before `mcp_servers.dhi.*` (after it, it wipes DHI's). Gotcha: `codex exec` trusts an unseen folder by itself and then loads the repo's `.codex/config.toml`, but `mcp list` hides those servers, so the list is taken with the folder and its parents trusted. Rerun `DHI_LIVE_MCP=1 go test ./internal/agentkit/clirun -run TestCodexOffersOnly` on a new codex version (no tokens; checked on 0.167.0).
+- Open: opencode, cursor-agent and copilot may load the user's own MCP servers in normal turns (F-197 "Not covered").
 - PR #26 was merged with the user's admin override: the macOS CI job never got a runner in four tries. Get a green macOS run before tagging.
 - Not run live: any of this against a real coding CLI (an offline `claude` stub stood in), an MCP server over the internet, Linux.
 

@@ -182,6 +182,8 @@ DHI uses the formats every coding agent reads, so nothing is DHI-only:
   in `~/.agents/skills` or a repo's `.claude/skills` show up too.
 - **MCP servers** use the standard `mcpServers` JSON (`.dhi/mcp.json`). Add the vendors' official
   plugins from Settings → INTEGRATIONS, a server by URL, or paste a config snippet.
+  Claude and Codex agents use only the servers you add in DHI, so every call follows your approval rules;
+  servers and apps from your own Codex setup are left out.
 - **Many MCP tools stay cheap**: when connected servers list a lot of tools, agents get a search tool and a
   script tool instead of every definition. Each call a script makes follows the same approval rules as a
   direct one. In `/plan`, `/review` and `/ask` every MCP tool asks until you allow it for those turns.
