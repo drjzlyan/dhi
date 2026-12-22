@@ -21,6 +21,7 @@ import (
 
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 	"github.com/drjzlyan/dhi/internal/agentkit/channelmeta"
+	"github.com/drjzlyan/dhi/internal/agentkit/crew"
 	"github.com/drjzlyan/dhi/internal/agentkit/episode"
 	"github.com/drjzlyan/dhi/internal/agentkit/org"
 	profiface "github.com/drjzlyan/dhi/internal/agentkit/profile"
@@ -73,6 +74,7 @@ func (s sectionID) label() string {
 
 // Model is the Workspace landing surface.
 type Model struct {
+	crew    crew.Problem       // why the roster's agents cannot start (F-185)
 	hits    kit.HitMap         // click zones recorded by the last View (F-055)
 	emit    func(event string) // tutorial action events (F-051); nil = not wired
 	version string
@@ -194,6 +196,7 @@ type Deps struct {
 	WorktreeHint string
 	Bus          *bus.Bus
 	Runtime      turnHandler
+	CrewProblem  crew.Problem // why Runtime is nil although agents exist (F-185)
 	Tasks        *tasks.Store
 	Roster       profiface.Roster
 	ReviewSvc    *review.Service           // nil = task PR creation unavailable
@@ -273,6 +276,7 @@ func New(version string, ws *workspace.Workspace, d Deps) *Model {
 		m.reviewSvc = d.ReviewSvc
 		m.bus = d.Bus
 		m.rt = d.Runtime
+		m.crew = d.CrewProblem
 		m.now = time.Now
 		m.approvals = d.Approvals
 		m.secrets = d.Secrets
@@ -300,6 +304,7 @@ func New(version string, ws *workspace.Workspace, d Deps) *Model {
 			m.pane = newChatPane(d.Bus, d.Runtime, m.org)
 			m.pane.profile = m.agentProfileLines
 			m.pane.agentWorking = d.AgentWorking
+			m.pane.crew = d.CrewProblem
 			m.pane.meter = &chatMeter{episodes: d.Episodes, limits: d.MemoryLimits}
 			m.pane.approvals = d.Approvals
 			m.pane.decide = m.decideAsk
@@ -379,7 +384,7 @@ func (m *Model) Commands() []surfaces.Command {
 // board filter and the channel composer/search/reaction picker all take
 // plain keys (digits, "?", tab) as text.
 func (m *Model) CapturesInput() bool {
-	if m.form.kind != fNone || m.boardFilterEdit {
+	if m.form.kind != fNone || m.boardFilterEdit || m.assign != nil {
 		return true
 	}
 	return m.sec == secChannels && m.pane != nil && m.pane.capturing()
@@ -653,6 +658,7 @@ func toggleFieldAt(label string, opts []string, initial int) field {
 // assert it) and mirrors into the kit form for rendering.
 type formState struct {
 	kind  modalKind
+	ownID bool // new task: the id was typed, so it stops following the title
 	orig  string
 	f     *kit.Form
 	busy  bool
@@ -943,9 +949,7 @@ func (m *Model) boardKey(key string) bool {
 		// The board is inert without a selected card, but `n` always
 		// works and the board swallows navigation keys above.
 		if key == "n" && m.taskStore != nil {
-			m.form = openForm(fTaskNew, "",
-				textField("slug  ", ""), textField("title ", ""),
-				textField("assign ", ""), textField("team  ", ""))
+			m.form = m.newTaskForm()
 			return true
 		}
 		return false
@@ -956,9 +960,7 @@ func (m *Model) boardKey(key string) bool {
 		if m.taskStore == nil {
 			return false
 		}
-		m.form = openForm(fTaskNew, "",
-			textField("slug  ", ""), textField("title ", ""),
-			textField("assign ", ""), textField("team  ", ""))
+		m.form = m.newTaskForm()
 	case "s":
 		if m.taskStore != nil {
 			slug := tk.Slug
@@ -1266,6 +1268,10 @@ func (m *Model) formKey(key string) bool {
 		m.submitForm()
 		return true
 	}
+	if f.kind == fTaskNew {
+		m.newTaskKey(key)
+		return true
+	}
 	f.f.HandleKey(key) // tab/shift+tab/backspace/left/right/runes/paste
 	return true        // the modal swallows everything else (focus trap)
 }
@@ -1317,14 +1323,20 @@ func (m *Model) submitForm() {
 		}
 		m.closeForm()
 	case fTaskNew:
-		slug := strings.TrimSpace(f.values()[0])
-		title := strings.TrimSpace(f.values()[1])
 		if m.taskStore == nil {
 			f.err = "task store unavailable"
 			return
 		}
-		assignee := strings.TrimSpace(f.values()[2])
-		team := strings.TrimSpace(f.values()[3])
+		title := strings.TrimSpace(f.values()[ntTitle])
+		if title == "" {
+			f.err = "give the task a title"
+			return
+		}
+		slug := strings.TrimSpace(f.values()[ntID])
+		if slug == "" {
+			slug = m.taskStore.FreeSlug(title)
+		}
+		assignee, team := f.choice(ntAssign), f.choice(ntTeam)
 		if err := m.taskStore.Create(slug, title, assignee, team); err != nil {
 			f.err = err.Error()
 			return
@@ -1663,6 +1675,8 @@ func (m *Model) handoffFrom(tk tasks.Task, prev string) {
 	}
 	if m.rt != nil {
 		m.rt.Handle(context.Background(), posted)
+	} else if m.crew.Any() { // F-185: never a hand-off nobody hears
+		m.flashErr("handed over, but " + m.crew.Line())
 	}
 }
 
@@ -1681,9 +1695,7 @@ func (m *Model) OpenNewTask() bool {
 		return false
 	}
 	m.sec = secBoard
-	m.form = openForm(fTaskNew, "",
-		textField("slug  ", ""), textField("title ", ""),
-		textField("assign ", ""), textField("team  ", ""))
+	m.form = m.newTaskForm()
 	return true
 }
 

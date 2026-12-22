@@ -386,11 +386,11 @@ func (m *Model) suggestEngine() (string, suggestRun, string) {
 		return m.suggestHook.agent, m.suggestHook.run, ""
 	}
 	if m.chat == nil || m.chat.rt == nil {
-		return "", nil, "no agents yet — ctrl+a sets up a team"
+		return "", nil, m.noAgents()
 	}
 	id := m.chat.rt.DefaultAgent()
 	if id == "" {
-		return "", nil, "no agents yet — ctrl+a sets up a team"
+		return "", nil, m.noAgents()
 	}
 	return id, m.chat.rt.Suggest, ""
 }

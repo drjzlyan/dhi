@@ -111,7 +111,13 @@ func (m *Model) railView(h int) string {
 
 // Hints implements surfaces.HintProvider (ADR-0040): the outcome flash
 // and the focused section's keymap, for the shell's status row.
-func (m *Model) Hints() (string, []string) { return m.statusFlash(), m.sectionHints() }
+// An open dialog names its own keys, so the section's are withheld (F-186).
+func (m *Model) Hints() (string, []string) {
+	if m.composer != nil || m.form.kind != fNone {
+		return m.statusFlash(), nil
+	}
+	return m.statusFlash(), m.sectionHints()
+}
 
 func (m *Model) sectionCounts() [secCount]int {
 	var c [secCount]int
@@ -510,7 +516,7 @@ func (m *Model) modalLines() []string {
 			lines = append(lines, theme.DangerText().Render(f.err), "")
 		}
 		return append(lines, theme.Hint().Render(
-			"dirty worktrees are refused · tab field · enter create"))
+			"dirty worktrees are refused · tab field · enter create · esc cancel"))
 	case fAgentReview:
 		lines := []string{
 			fieldLine(f.fields[0], f.cur == 0),
@@ -521,7 +527,7 @@ func (m *Model) modalLines() []string {
 			lines = append(lines, theme.DangerText().Render(f.err), "")
 		}
 		return append(lines, theme.Hint().Render(
-			"posts the diff to #review and dispatches a turn · tab field · enter send"))
+			"posts the diff to #review and dispatches a turn · enter send · esc cancel"))
 	case fDiscardConfirm:
 		return confirmLines("discard review worktree "+f.target()+"?",
 			[]string{"the review worktree under .dhi/reviews/",
@@ -579,7 +585,7 @@ func hintOrErr(f *formState) string {
 	case f.err != "":
 		return theme.DangerText().Render(f.err)
 	default:
-		return theme.Hint().Render("member repo · kind ←/→ · base ref · head branch/sha or PR number")
+		return theme.Hint().Render("head: branch, sha or PR number · enter create · esc cancel")
 	}
 }
 

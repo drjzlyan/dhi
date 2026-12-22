@@ -210,7 +210,13 @@ func (m *Model) statusFlash() string {
 // sectionHints is the active section's keymap for the chrome bar.
 // Hints implements surfaces.HintProvider (ADR-0040): the outcome flash
 // and the focused section's keymap, for the shell's status row.
-func (m *Model) Hints() (string, []string) { return m.statusFlash(), m.sectionHints() }
+// An open dialog names its own keys, so the section's are withheld (F-186).
+func (m *Model) Hints() (string, []string) {
+	if m.form.kind != fNone || m.assign != nil || (m.sec == secBoard && m.boardFilterEdit) {
+		return m.statusFlash(), nil
+	}
+	return m.statusFlash(), m.sectionHints()
+}
 
 func (m *Model) sectionHints() []string {
 	switch m.sec {
@@ -232,9 +238,6 @@ func (m *Model) sectionHints() []string {
 		}
 		if m.trace != nil {
 			return []string{"esc close", "j/k scroll", "n/p run", "f filter", "/ search", "x export", "Y copy", "g/G top/bottom"}
-		}
-		if m.assign != nil {
-			return []string{"type to filter", "enter assign", "esc cancel"}
 		}
 		if m.card != nil {
 			return []string{"esc back", "j/k scroll", "N comment", "a assign", "T take it",
@@ -277,7 +280,7 @@ func (m *Model) activeSectionFor(w, h int) string {
 				Why:   "the message bus could not open; the cause was named at launch.",
 				Retry: "run dhi doctor for the cause"}.Lines(w, maxInt(h, 3)), "\n")
 		}
-		return strings.Join(m.pane.render(w, maxInt(h, 12)), "\n")
+		return strings.Join(m.pane.render(w, maxInt(h, 6)), "\n")
 	case secInbox:
 		return m.inboxBody(w, maxInt(h, 6))
 	case secRepos:
@@ -856,6 +859,11 @@ func (m *Model) inboxGroups(w int) [][]string {
 				g = append(g, strings.Repeat(" ", gl+1+ansi.Width(glyph)+1)+style.Render(ln))
 			}
 		}
+		if i == c { // the whole row is lit, like every other list (F-188)
+			for j := range g {
+				g[j] = kit.PaintRow(g[j], w, theme.SelectionBg())
+			}
+		}
 		groups[i] = g
 	}
 	return groups
@@ -1069,7 +1077,7 @@ func (m *Model) modalLines() []string {
 	}
 	for i, fl := range f.fields() {
 		lines = append(lines, m.fieldLine(fl, i == f.curField() && !f.busy))
-		if fl.IsToggle() {
+		if fl.IsToggle() && f.kind != fTaskNew { // its hint row says it once
 			lines = append(lines, theme.TextDim().Render("      ←/→ switches mode"))
 		}
 	}
@@ -1085,6 +1093,8 @@ func defaultHint(k modalKind) string {
 		return "commit message · enter save"
 	case fTaskPush:
 		return "enter confirms push · esc cancel"
+	case fTaskNew:
+		return "tab next field · ←/→ choose · enter create · esc cancel"
 	}
 	return "tab next field · enter save · esc cancel"
 }
@@ -1109,7 +1119,7 @@ func (m *Model) fieldLine(fl field, focused bool) string {
 		// sits at the in-value position.
 		value = fl.CursorValue()
 	} else {
-		value = " " + fl.Value
+		value = fl.Value
 	}
 	style := theme.Hint()
 	if focused {

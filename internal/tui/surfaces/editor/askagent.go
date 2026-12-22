@@ -18,7 +18,7 @@ import (
 // agent.
 func (m *Model) helper() (string, string) {
 	if m.chat == nil || m.chat.rt == nil {
-		return "", "no agents yet — ctrl+a sets up a team"
+		return "", m.noAgents()
 	}
 	if m.pairAgent != "" {
 		return m.pairAgent, ""
@@ -26,7 +26,16 @@ func (m *Model) helper() (string, string) {
 	if id := m.chat.rt.DefaultAgent(); id != "" {
 		return id, ""
 	}
-	return "", "no agents yet — ctrl+a sets up a team"
+	return "", m.noAgents()
+}
+
+// noAgents says why nobody can answer: a crew that cannot start names its
+// reason (F-185), an empty roster points at the team step.
+func (m *Model) noAgents() string {
+	if m.crew.Any() {
+		return m.crew.Line()
+	}
+	return "no agents yet — ctrl+a sets up a team"
 }
 
 // askHelper posts text to the helper's DM, shows the sidebar without

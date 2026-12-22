@@ -40,14 +40,21 @@ func (a *App) openHelp() {
 }
 
 func (a *App) helpSections() []helpSection {
-	secs := []helpSection{{title: "DHI — global keys", rows: [][2]string{
+	var secs []helpSection
+	// What you can do here comes first: it is why you pressed ? (F-188).
+	if hp, ok := a.Active().(helpProvider); ok {
+		if rows := kit.DedupeHelpRows(hp.HelpSections()); len(rows) > 0 {
+			secs = append(secs, helpSection{title: a.Active().Meta().Title + " — here", rows: rows})
+		}
+	}
+	secs = append(secs, helpSection{title: "DHI — global keys", rows: [][2]string{
 		{fmt.Sprintf("1-%d", len(a.surfaces)), "jump between views"},
 		{"tab / shift+tab", "cycle views"},
 		{kit.AltLabel(fmt.Sprintf("alt+1-%d", len(a.surfaces))), "jump between views while typing"},
 		{"ctrl+p", "command palette (search every action)"},
 		{"?", "toggle this help"},
 		{"ctrl+c / ctrl+q", "quit DHI (asks about unsaved files; ctrl+q also works while the terminal has focus)"},
-	}}}
+	}})
 	secs = append(secs, helpSection{title: "Keyboard — Mac and PC", rows: [][2]string{
 		{"Option as Meta", "makes Option work as alt everywhere. Terminal.app: Settings → Profiles → Keyboard → Use Option as Meta key. iTerm2: Profiles → Keys → Left Option key: Esc+. Ghostty: macos-option-as-alt = true"},
 		{"without it", "Option+1..9 still switch views (outside text); in text they type ¡™£…"},
@@ -57,11 +64,6 @@ func (a *App) helpSections() []helpSection {
 		{"cmd+v / ctrl+shift+v", "paste into the focused field, buffer or terminal (secret fields stay masked)"},
 		{"copy", "y in a buffer, Y on a chat message or trace, palette → Copy file path; ctrl+p → Select text with the mouse lets the terminal select anything"},
 	}})
-	if hp, ok := a.Active().(helpProvider); ok {
-		if rows := kit.DedupeHelpRows(hp.HelpSections()); len(rows) > 0 {
-			secs = append(secs, helpSection{title: a.Active().Meta().Title + " — here", rows: rows})
-		}
-	}
 	return secs
 }
 

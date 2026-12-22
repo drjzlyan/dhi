@@ -55,7 +55,8 @@ func (p *chatPane) conversationCommand(text string) bool {
 	}
 	agent := bus.ChannelLabel(ch)
 	if cmd == "new" {
-		p.threadID, p.profileID, p.cursor = 0, "", 0
+		p.threadID, p.profileID = 0, ""
+		p.toNewest()
 		p.resubscribe()
 		if rest != "" {
 			p.post(rest)
@@ -137,7 +138,8 @@ func (p *chatPane) fork(ch, agent string) {
 		p.flash = "fork failed: " + err.Error()
 		return
 	}
-	p.threadID, p.profileID, p.cursor = root.ID, "", 0
+	p.threadID, p.profileID = root.ID, ""
+	p.toNewest()
 	p.markThreadRead(root.ID)
 	p.resubscribe()
 	p.meter.forget()

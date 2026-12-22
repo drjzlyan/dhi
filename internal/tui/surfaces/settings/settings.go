@@ -1663,7 +1663,13 @@ func (m *Model) sectionPane(w, h int) string {
 
 // Hints implements surfaces.HintProvider (ADR-0040): the outcome flash
 // and the focused section's keymap, for the shell's status row.
-func (m *Model) Hints() (string, []string) { return m.statusFlash(), m.sectionHints() }
+// An open dialog names its own keys, so the section's are withheld (F-186).
+func (m *Model) Hints() (string, []string) {
+	if m.CapturesInput() {
+		return m.statusFlash(), nil
+	}
+	return m.statusFlash(), m.sectionHints()
+}
 
 // statusFlash renders the flash on the chrome bar: failure names red.
 func (m *Model) statusFlash() string {
@@ -1855,6 +1861,9 @@ func (m *Model) configView(w, budget int) []string {
 	m.cfgRowAt = make([]int, len(lines))
 	for i, l := range lines {
 		out[i] = l.text
+		if l.row == m.cursor { // lit across the row, like every other list (F-188)
+			out[i] = kit.PaintRow(l.text, w, theme.SelectionBg())
+		}
 		m.cfgRowAt[i] = l.row
 	}
 	return out

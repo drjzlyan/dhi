@@ -89,9 +89,9 @@ func TestSearchFlow(t *testing.T) {
 	}
 
 	for _, h := range ss.hits {
-		m.Update(hitMsg(h))
+		m.Update(hitMsg{h, m.searchGen})
 	}
-	m.Update(searchDoneMsg{})
+	m.Update(searchDoneMsg{m.searchGen})
 
 	v := plainView(m)
 	for _, want := range []string{"alpha/src/main.go:3", "beta/README.md:1", "2 hits", "needle here"} {

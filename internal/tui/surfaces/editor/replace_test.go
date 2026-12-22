@@ -32,9 +32,9 @@ func runSearch(m *Model, ss *regexSearcher, q string, regex bool) {
 	}
 	m.HandleKey("enter")
 	for _, h := range ss.hits {
-		m.Update(hitMsg(h))
+		m.Update(hitMsg{h, m.searchGen})
 	}
-	m.Update(searchDoneMsg{})
+	m.Update(searchDoneMsg{m.searchGen})
 }
 
 // TestProjectReplaceFlow pins F-056: r previews, esc writes nothing,

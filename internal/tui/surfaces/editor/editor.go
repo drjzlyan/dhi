@@ -20,6 +20,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/drjzlyan/dhi/internal/agentkit/crew"
 	"github.com/drjzlyan/dhi/internal/agentkit/runtime"
 	"github.com/drjzlyan/dhi/internal/fuzzy"
 	"github.com/drjzlyan/dhi/internal/gitcore"
@@ -176,6 +177,10 @@ func WithChat(rt *runtime.Runtime) Option {
 	}
 }
 
+// WithCrewProblem tells the editor why the roster's agents cannot start
+// (F-185): ctrl+a then names the reason and opens the step that fixes it.
+func WithCrewProblem(p crew.Problem) Option { return func(m *Model) { m.crew = p } }
+
 // SecretSaver stores a secret an agent asked for (F-089); the editor's
 // crew chat collects it masked, like the workspace chat (F-104).
 type SecretSaver interface {
@@ -229,6 +234,7 @@ func WithIdentity(fn gitcore.IdentityFunc) Option {
 type Model struct {
 	commitConv    CommitConventions // F-182: the commit buffer's draft and AI writer
 	commitWriting bool              // a message's AI parts are being written
+	crew          crew.Problem      // why the roster's agents cannot start (F-185)
 	// start wires the start page (F-097); startZones are its click spans
 	// from the last render, startOX/OY where the page sat on screen.
 	start            StartDeps
@@ -378,6 +384,10 @@ type Model struct {
 	hitsCh        <-chan search.Hit
 	queued        tea.Cmd // drained by the shell after a key (surfaces.CmdSource)
 	searchCancel  context.CancelFunc
+	searchGen     int  // generation of the newest search (F-187)
+	searchSeq     int  // newest live-search tick
+	liveSearch    bool // the running search is the as-you-type one
+	liveCapped    bool // it stopped at liveSearchCap
 	searching     bool
 	searchErr     string
 	lastQueryText string
@@ -540,6 +550,8 @@ func (m *Model) StatusContext() (string, string) {
 // once on the shell status row instead of inside the panes.
 func (m *Model) Hints() (string, []string) {
 	switch {
+	case m.cardOpen():
+		return "", nil // F-186: the card names its own keys
 	case m.reviewOpen && len(m.proposals) > 0:
 		return "", nil // the suggestion card names its own keys
 	case m.chat != nil && m.chat.open && m.chat.focus:
@@ -552,8 +564,6 @@ func (m *Model) Hints() (string, []string) {
 		return "", hints
 	case m.gitOpen && m.gitFocus:
 		return "", []string{"enter diff", "s stage", "S all", "u unstage", "c commit", "C message", "b branch", "z stash", "h history", "p pull", "P push", "tab status/log", "esc blur"}
-	case m.treeOp != nil:
-		return "", nil // the dialog names its keys
 	case m.mode != modeNav:
 		return "", nil // finder, search, symbols, tests: their prompts say it
 	case m.bufFocus && m.active() != nil:
@@ -591,7 +601,8 @@ func (m *Model) Hints() (string, []string) {
 // use the command palette from anywhere.
 func (m *Model) CapturesInput() bool {
 	switch {
-	case m.drawerOpen && m.termFocus,
+	case m.cardOpen(),
+		m.drawerOpen && m.termFocus,
 		m.chat != nil && m.chat.open && m.chat.focus,
 		m.gitOpen && m.gitFocus:
 		return true
@@ -939,20 +950,47 @@ func (m *Model) Resize(w, h int) {
 
 // Messages.
 
-type hitMsg search.Hit
+// hitMsg and searchDoneMsg carry the generation of their search, so one a
+// newer search cancelled cannot land in its results (F-187).
+type hitMsg struct {
+	hit search.Hit
+	gen int
+}
 
-type searchDoneMsg struct{}
+type searchDoneMsg struct{ gen int }
+
+// searchTickMsg starts the live search once typing pauses.
+type searchTickMsg struct{ seq int }
+
+const (
+	searchDebounce = 180 * time.Millisecond
+	liveSearchMin  = 2   // characters before a live search starts
+	liveSearchCap  = 500 // hits a live search collects
+)
 
 // Update handles streaming search and terminal messages routed by the shell.
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case hitMsg:
-		m.addHit(search.Hit(msg))
+		if msg.gen != m.searchGen || m.hitsCh == nil {
+			return nil // a cancelled search's last hit
+		}
+		m.addHit(msg.hit)
+		if m.liveSearch && len(m.hits) >= liveSearchCap {
+			m.cancelSearch()
+			m.liveCapped = true
+			return nil
+		}
 		return m.listenHits()
 	case searchDoneMsg:
-		m.searching = false
-		m.hitsCh = nil
+		if msg.gen == m.searchGen {
+			m.searching = false
+			m.hitsCh = nil
+		}
 		return nil
+	case searchTickMsg:
+		m.onSearchTick(msg.seq)
+		return m.TakeCmd()
 	case membersChangedMsg:
 		m.reloadMembers()
 		return m.listenMembers()
@@ -1073,16 +1111,16 @@ func (m *Model) addHit(h search.Hit) {
 }
 
 func (m *Model) listenHits() tea.Cmd {
-	ch := m.hitsCh
+	ch, gen := m.hitsCh, m.searchGen
 	if ch == nil {
 		return nil
 	}
 	return func() tea.Msg {
 		h, ok := <-ch
 		if !ok {
-			return searchDoneMsg{}
+			return searchDoneMsg{gen}
 		}
-		return hitMsg(h)
+		return hitMsg{h, gen}
 	}
 }
 
@@ -1865,6 +1903,14 @@ func (m *Model) View() string {
 	return m.view()
 }
 
+// cardOpen reports a card or dialog drawn over the editor by View; it owns
+// every key, so the status row and the shell leave them to it (F-186).
+func (m *Model) cardOpen() bool {
+	return m.toolCard != nil || m.trustCard != nil || m.pendingOpen != nil || m.sbApply != nil ||
+		m.treeOp != nil || m.undo != nil || m.diff != nil || m.branches != nil || m.stash != nil ||
+		m.hist != nil || m.swapCard != nil || m.graph != nil || m.lh != nil
+}
+
 // mainPanelW is the width of the main (buffer) panel: the surface less the
 // rail (flush with the full-width bottom panels, F-064) and the crew
 // panel, which docks right while the buffer gives way.
@@ -2248,6 +2294,16 @@ func (m *Model) ExecEx(requester *textbuf.Editor, cmd string) bool {
 // askWithoutTeam answers ctrl+a before any agent exists: it opens the
 // team step (DHI relaunches with the crew in a few seconds) or says how.
 func (m *Model) askWithoutTeam() {
+	if m.crew.Any() { // F-185: there is a team; building another would not help
+		m.toast = &kit.Toast{Kind: kit.ToastWarning, Title: "Your agents can't start",
+			Detail: m.crew.Why + " — " + m.crew.Action()}
+		if m.crew.Fix != "" && m.start.RunStep != nil {
+			m.start.RunStep(m.crew.Fix)
+		} else if e := m.active(); e != nil {
+			e.SetMessage(m.crew.Line())
+		}
+		return
+	}
 	m.toast = &kit.Toast{Kind: kit.ToastInfo, Title: "No agents yet",
 		Detail: "pick a team — agents then answer in the chat (ctrl+a)"}
 	if m.start.RunStep != nil {
@@ -2417,40 +2473,82 @@ func (m *Model) findView() string {
 		body = append(body, theme.TextDim().Render("  no matches"))
 	}
 	body = append(body, splitLines(m.findList.View())...)
-	overlay := kit.NewPanel("find file", true)
-	overlay.SetContent(body...)
-	overlay.Width = 60
-	overlay.Height = min(16, m.height)
+	return m.promptOver("find a file", body, min(64, m.width-2), "enter open · esc cancel · type to filter")
+}
 
-	dim := theme.Hint().Render("enter open · esc cancel · type to filter")
-	return kit.Center(joinV(overlay.View(), "", dim), m.width, m.height)
+// promptOver draws a prompt box over the editor: what you were looking at
+// stays in place around it (F-187).
+func (m *Model) promptOver(title string, body []string, w int, hint string) string {
+	body = append(body, "", theme.Hint().Render(hint))
+	box := kit.Modal{Title: title, Lines: body, Width: max(w, 20)}
+	return kit.Overlay(strings.Split(m.navView(), "\n"), box.View(), m.width, m.height)
 }
 
 // Content search (ripgrep fan-out across members).
 
 func (m *Model) openSearch() {
+	m.cancelSearch()
 	m.searchQuery = nil
 	m.searchErr = ""
+	m.hits = nil
+	m.lastQueryText = ""
+	m.liveSearch, m.liveCapped = false, false
 	m.mode = modeSearchQuery
+}
+
+// queueLiveSearch searches as you type (F-187): the running search stops
+// at once, the next starts when typing pauses.
+func (m *Model) queueLiveSearch() {
+	m.cancelSearch()
+	m.searchSeq++
+	if len([]rune(strings.TrimSpace(string(m.searchQuery)))) < liveSearchMin {
+		m.hits, m.lastQueryText, m.searchErr, m.liveCapped = nil, "", "", false
+		return
+	}
+	seq := m.searchSeq
+	m.queue(tea.Tick(searchDebounce, func(time.Time) tea.Msg { return searchTickMsg{seq} }))
+}
+
+// onSearchTick starts the live search unless a newer key or a mode change
+// overtook its tick.
+func (m *Model) onSearchTick(seq int) {
+	q := strings.TrimSpace(string(m.searchQuery))
+	if seq != m.searchSeq || m.mode != modeSearchQuery || len([]rune(q)) < liveSearchMin {
+		return
+	}
+	m.startSearch(q)
+	m.mode, m.liveSearch = modeSearchQuery, true
 }
 
 func (m *Model) handleSearchKey(key string) bool {
 	switch key {
 	case "esc":
+		m.cancelSearch()
+		m.searchSeq++ // a pending tick finds nothing to do
 		m.mode = modeNav
 		return true
 	case "ctrl+r":
 		m.searchRegex = !m.searchRegex
+		m.queueLiveSearch()
 		return true
 	case "enter":
 		if q := strings.TrimSpace(string(m.searchQuery)); q != "" {
+			m.searchSeq++
+			if m.liveSearch && !m.liveCapped && m.searchErr == "" && q == m.lastQueryText && m.searchRegex == m.lastQueryRegex {
+				m.liveSearch = false
+				m.mode = modeResults // the live search already reads everything
+				return true
+			}
 			m.startSearch(q)
 			return true
 		}
 		return true
 	}
-	var ok bool
-	m.searchQuery, ok = kit.EditRunes(m.searchQuery, key)
+	q, ok := kit.EditRunes(m.searchQuery, key)
+	if ok && string(q) != string(m.searchQuery) {
+		m.searchQuery = q
+		m.queueLiveSearch()
+	}
 	return ok
 }
 
@@ -2458,6 +2556,8 @@ func (m *Model) startSearch(q string) {
 	m.cancelSearch()
 	ctx, cancel := context.WithCancel(context.Background())
 	m.searchCancel = cancel
+	m.searchGen++
+	m.liveSearch, m.liveCapped = false, false
 	m.hits = nil
 	m.hitList = kit.List{Width: m.hitList.Width, Height: m.hitList.Height}
 	m.lastQueryText = q
@@ -2491,7 +2591,7 @@ func (m *Model) startSearch(q string) {
 	m.searchErr = ""
 	m.searching = true
 	m.hitsCh = ch
-	m.queued = m.listenHits() // the shell pumps the stream from here
+	m.queue(m.listenHits()) // the shell pumps the stream from here
 }
 
 func (m *Model) cancelSearch() {
@@ -2597,23 +2697,39 @@ func searchStateSuffix(searching bool) string {
 }
 
 func (m *Model) searchView() string {
-	head := "/ " + string(m.searchQuery) + "▌"
-	mode := "fixed-string search across all member repos · ctrl+r regex"
+	mode, other := "text", "ctrl+r regex"
 	if m.searchRegex {
-		mode = "regex search across all member repos · ctrl+r fixed-string"
+		mode, other = "regex", "ctrl+r plain text"
 	}
-	body := []string{
-		theme.Brand().Render(head),
-		"",
-		theme.TextDim().Render(mode),
+	w := min(100, m.width-2)
+	rows := min(max(m.height-10, 3), 14)
+	body := []string{theme.Brand().Render("/ " + string(m.searchQuery) + "▌"), ""}
+	status := mode + " search in every repo"
+	switch {
+	case m.searchErr != "":
+		status = theme.DangerText().Render(m.searchErr)
+	case m.lastQueryText == "" && !m.searching:
+		status = theme.TextDim().Render(status)
+	case len(m.hits) == 0 && m.searching:
+		status = theme.TextDim().Render("searching…")
+	case len(m.hits) == 0:
+		status = theme.TextDim().Render("no matches")
+	case m.liveCapped:
+		status = theme.TextDim().Render("first " + kit.Count(len(m.hits), "hit") + " · enter reads the rest")
+	default:
+		status = theme.TextDim().Render(kit.Count(len(m.hits), "hit") + searchStateSuffix(m.searching))
 	}
-	overlay := kit.NewPanel("search", true)
-	overlay.SetContent(body...)
-	overlay.Width = 64
-	overlay.Height = min(8, m.height)
-
-	dim := theme.Hint().Render("enter search · esc cancel")
-	return kit.Center(joinV(overlay.View(), "", dim), m.width, m.height)
+	body = append(body, status, "")
+	for i := 0; i < rows; i++ { // a fixed height: the box must not jump while hits stream in
+		line := ""
+		if i < len(m.hits) {
+			h := m.hits[i]
+			at := h.vp + ":" + itoa(h.hit.Line)
+			line = theme.AccentText().Render(at) + "  " + theme.TextDim().Render(strings.ReplaceAll(truncateRunes(h.text, w), "\t", " "))
+		}
+		body = append(body, line)
+	}
+	return m.promptOver("search", body, w, "enter results · "+other+" · esc cancel")
 }
 
 // applySuggestion inserts text at the cursor of the active buffer, if any.

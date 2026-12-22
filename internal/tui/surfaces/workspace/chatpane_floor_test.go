@@ -57,7 +57,9 @@ func TestWideThreadPaneBesideTranscript(t *testing.T) {
 	p.buildChannels([]string{"scout"}, p.org.Teams())
 	p.render(110, 20) // register wide mode
 
-	// Cursor on the root message, then t opens the side pane.
+	// Cursor on the root message (channels open on the newest, F-188),
+	// then t opens the side pane.
+	p.handleKey("k")
 	if !p.handleKey("t") || p.threadID == 0 {
 		t.Fatal("t did not open the thread")
 	}

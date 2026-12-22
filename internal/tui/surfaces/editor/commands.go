@@ -93,6 +93,8 @@ func (m *Model) Commands() []surfaces.Command {
 	add("Toggle git panel", "ctrl+j", m.ToggleGitPanel)
 	if m.chat != nil {
 		add("Ask an agent (open chat)", "ctrl+a", m.chat.Focus)
+	} else if m.ws != nil && m.crew.Any() {
+		add("Ask an agent (your agents can't start)", "ctrl+a", m.askWithoutTeam)
 	} else if m.ws != nil {
 		add("Ask an agent (pick a team first)", "ctrl+a", m.askWithoutTeam)
 	}

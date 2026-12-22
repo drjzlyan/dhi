@@ -135,6 +135,10 @@ func (p *chatPane) railLines(width, height int) []string {
 			lines = append(lines, inset(" "+theme.SectionHeader().Render(g)))
 			group = g
 		}
+		if ch == p.channelName() { // the open channel is lit across the row (F-188)
+			lines = append(lines, kit.PaintRow(p.railRow(i, ch, width), width, theme.SelectionBg()))
+			continue
+		}
 		lines = append(lines, inset(p.railRow(i, ch, width)))
 	}
 	if len(list) == 0 {

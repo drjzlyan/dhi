@@ -127,7 +127,13 @@ func (m *Model) sectionCounts() [secCount]int {
 
 // Hints implements surfaces.HintProvider (ADR-0040): the outcome flash
 // and the focused section's keymap, for the shell's status row.
-func (m *Model) Hints() (string, []string) { return m.statusFlash(), m.sectionHints() }
+// An open dialog names its own keys, so the section's are withheld (F-186).
+func (m *Model) Hints() (string, []string) {
+	if m.form.kind != fNone {
+		return m.statusFlash(), nil
+	}
+	return m.statusFlash(), m.sectionHints()
+}
 
 func (m *Model) mainPane(w, h int) string {
 	// The first frame can arrive before any resize (0x0) and terminals
