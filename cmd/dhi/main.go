@@ -549,6 +549,7 @@ func runTUI() (relaunch bool) {
 				return appRef.OpenInEditor(paths)
 			},
 			Working:      agentRT.Working,
+			Crew:         agentRT, // nil-safe
 			AgentWorking: agentRT.AgentWorking,
 			// F-182: the card's own branch once it has one; before that the
 			// template with the task's symbols and any AI part as an

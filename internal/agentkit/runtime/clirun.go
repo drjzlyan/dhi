@@ -397,6 +397,7 @@ var cliRetryBackoff = 30 * time.Second
 // reaches it and none can miss it.
 func (r *Runtime) cliSpawnOnce(ctx context.Context, e *entry, trigger bus.Message, in spawnInput) (tasks.Run, []clirun.StreamEvent) {
 	run, events := r.spawnOnce(ctx, e, trigger, in)
+	r.liveSettle(ctx, max(run.TokensIn, 0)+max(run.TokensOut, 0), run.CostUSD)
 	if r.cfg.OnRun != nil {
 		calls := 0
 		for _, ev := range events {
@@ -638,6 +639,7 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 		}
 		events = append(events, ev)
 		stamps = append(stamps, time.Now().UTC())
+		r.liveEvent(ctx, ev)
 		if ev.Denied != "" && !in.quiet {
 			r.offerAccess(e.m.ID, trigger, ev.Denied)
 		}

@@ -115,8 +115,12 @@ func TestSectionCyclingWraps(t *testing.T) {
 		t.Fatalf("initial section = %v", m.sec)
 	}
 	m.HandleKey("]")
+	if m.sec != secCrew {
+		t.Fatalf("] from the board should reach the crew, got %v", m.sec)
+	}
+	m.HandleKey("]")
 	if m.sec != secChannels {
-		t.Fatalf("first ] should reach channels, got %v", m.sec)
+		t.Fatalf("next ] should reach channels, got %v", m.sec)
 	}
 	m.HandleKey("]")
 	if m.sec != secRepos {

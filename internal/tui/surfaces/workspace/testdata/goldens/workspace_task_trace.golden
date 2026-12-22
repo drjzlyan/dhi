@@ -1,8 +1,8 @@
   INBOX                   ▏ board ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 
 ▌ BOARD                  1▏ TRACE  fix-login  Fix login race                                                  
-  CHANNELS                ▏  all runs (3)   1 alice 00:00 timeout   2 alice 01:00 error   3 alice 02:00       
-  REPOS                  2▏ filter everything                                                                 
-                          ▏                                                                                   
+  CREW                    ▏  all runs (3)   1 alice 00:00 timeout   2 alice 01:00 error   3 alice 02:00       
+  CHANNELS                ▏ filter everything                                                                 
+  REPOS                  2▏                                                                                   
                           ▏ 02:00:00 alice      ▶ run-replay-test started (attempt 1) · cli:claude · opus     
                           ▏ 02:00:00 alice      · inspecting the login flow                                   
                           ▏ 02:00:00 alice      ❯ git status                                                  

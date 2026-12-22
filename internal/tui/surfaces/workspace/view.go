@@ -120,6 +120,7 @@ func (m *Model) sectionCounts() [secCount]int {
 			c[secBoard]++
 		}
 	}
+	c[secCrew] = m.crewBusy()
 	if m.pane != nil {
 		c[secChannels] = len(m.pane.channels)
 	}
@@ -245,6 +246,8 @@ func (m *Model) sectionHints() []string {
 		}
 		return []string{"enter open", "a assign", "T take it", "r trace", "h/l lane", "n new", "s/S status", "m move",
 			"/ filter", "L/P/E/D meta", "N comment", "space mark", "M bulk"}
+	case secCrew:
+		return m.crewHints()
 	case secChannels:
 		if m.pane == nil {
 			return nil
@@ -273,6 +276,8 @@ func (m *Model) activeSectionFor(w, h int) string {
 	switch m.sec {
 	case secBoard:
 		return m.boardBody(w, maxInt(h, 6))
+	case secCrew:
+		return m.crewBody(w, maxInt(h, 6))
 	case secChannels:
 		if m.pane == nil {
 			// The bus failed to open (named at launch); never a crash.

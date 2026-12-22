@@ -149,6 +149,16 @@ func (t *Tabs) Hit(x int) (i int, ok bool) {
 	return -1, false
 }
 
+// HitRight reports whether column x falls on the Right chip as View drew
+// it (never when the bar was too narrow for the chip).
+func (t *Tabs) HitRight(x int) bool {
+	rw := runeWidth(ansi.Strip(t.Right))
+	if rw == 0 || barWidth(t.labels())+2+rw > t.Width {
+		return false
+	}
+	return x >= t.Width-rw-1 && x < t.Width-1
+}
+
 func clamp(v, lo, hi int) int {
 	if v < lo {
 		return lo
