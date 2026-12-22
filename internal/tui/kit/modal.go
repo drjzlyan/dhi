@@ -26,6 +26,7 @@ type Modal struct {
 	Error      string   // rendered in DangerText under the body when non-empty
 	Busy       bool     // renders a busy row and suppresses Error
 	Width      int      // total box width incl. edges; 0 = size to content
+	MaxWidth   int      // most the box may take when it sizes to content; longer rows wrap (0 = no limit)
 	Height     int      // total box height incl. edges; 0 = content
 	Scrollable bool     // window Lines with a thumb track when they overflow
 
@@ -64,6 +65,19 @@ func (m *Modal) bodyRows() int {
 	return m.Height - 2
 }
 
+// wrapStyled breaks rows wider than w, keeping their styling.
+func wrapStyled(rows []string, w int) []string {
+	var out []string
+	for _, r := range rows {
+		if runeWidth(r) > w {
+			out = append(out, strings.Split(lipgloss.Wrap(r, w, ""), "\n")...)
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
 // View renders the box alone (no backdrop). Result is exactly
 // Width×Height rows when both are set.
 func (m *Modal) View() string {
@@ -87,6 +101,10 @@ func (m *Modal) View() string {
 	width := m.Width
 	if width == 0 {
 		width = maxRuneWidth(body) + pad*2 + 2
+		if m.MaxWidth > 0 && width > m.MaxWidth {
+			width = max(m.MaxWidth, pad*2+3)
+			body = wrapStyled(body, width-pad*2-2)
+		}
 	}
 	if width < minPanelWidth(m.Title) {
 		width = minPanelWidth(m.Title)

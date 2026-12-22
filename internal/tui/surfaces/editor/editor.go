@@ -2063,7 +2063,7 @@ func (m *Model) navView() string {
 		}, "\n")
 	default:
 		title = "start"
-		pageW := m.width - m.railW() - 4
+		pageW := m.width - m.railW() - 5 // divider, padding both sides, and one spare from centring
 		if m.chat != nil && m.chat.open {
 			pageW -= chatWidth
 		}

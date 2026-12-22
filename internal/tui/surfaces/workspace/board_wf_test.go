@@ -36,7 +36,7 @@ func TestReposBodyRendersDependencies(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := ansi.Strip(m.reposBody(80, 40))
-	if !strings.Contains(body, "dependencies") || !strings.Contains(body, "→ alpha (api)") {
+	if !strings.Contains(body, "DEPENDENCIES") || !strings.Contains(body, "→ alpha (api)") {
 		t.Fatalf("dependency view missing the edge:\n%s", body)
 	}
 	// Dangling edge flagged by name.

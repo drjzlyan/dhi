@@ -7,6 +7,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/drjzlyan/dhi/internal/ansi"
 	"github.com/drjzlyan/dhi/internal/review"
 	"github.com/drjzlyan/dhi/internal/tui/branding"
 	"github.com/drjzlyan/dhi/internal/tui/kit"
@@ -167,7 +168,7 @@ func (m *Model) mainPane(w, h int) string {
 	if m.form.kind == fNone {
 		return pane
 	}
-	box := kit.Modal{Title: modalTitle(m.form.kind), Lines: m.modalLines()}
+	box := kit.Modal{Title: modalTitle(m.form.kind), Lines: m.modalLines(), MaxWidth: w}
 	return kit.Overlay(strings.Split(pane, "\n"), box.View(), w, h)
 }
 
@@ -356,14 +357,17 @@ func (m *Model) reviewsGroups(w int) [][]string {
 		state := strings.Join(chips, " · ")
 		g := []string{cursorGlyph(i == c) +
 			style.Render(padTo(crop(r.ID, 26), 28)) +
-			theme.Hint().Render(crop(r.Title+"  ["+state+"]", maxInt(w-32, 12)))}
+			theme.Hint().Render(crop(r.Title, maxInt(w-32-ansi.Width(state)-2, 12))) + "  " + state}
 		if i == c {
 			detail := fmt.Sprintf("%s %s...%s in member %q",
 				r.Target.Kind, r.Target.Base, shortSHA(r.Target.Head), r.Target.Member)
 			if r.Target.PRNumber > 0 {
 				detail += fmt.Sprintf(" · PR #%d", r.Target.PRNumber)
 			}
-			g = append(g, "      "+theme.TextDim().Render(detail))
+			g = append(g, "  "+theme.TextDim().Render(crop(detail, maxInt(w-2, 12))))
+			for j := range g {
+				g[j] = kit.PaintRow(g[j], w, theme.SelectionBg())
+			}
 		}
 		groups[i] = g
 	}
@@ -440,6 +444,9 @@ func (m *Model) filesBody(w, h int) string {
 				style.Render(padTo(crop(f.DisplayPath(), maxInt(w-18, 10)), maxInt(w-16, 12)))+
 				theme.SuccessText().Render(fmt.Sprintf("+%d ", adds))+
 				theme.DangerText().Render(fmt.Sprintf("-%d", dels)))
+		if i == c {
+			rows[i] = kit.PaintRow(rows[i], w, theme.SelectionBg())
+		}
 	}
 
 	// Scroll window (F-025): header rows stay pinned; the file rows

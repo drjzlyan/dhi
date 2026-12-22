@@ -154,7 +154,7 @@ func (m *Model) mainPane(w, h int) string {
 	if m.form.kind == fNone {
 		return pane
 	}
-	box := kit.Modal{Title: modalTitle(m.form.kind), Lines: m.modalLines()}
+	box := kit.Modal{Title: modalTitle(m.form.kind), Lines: m.modalLines(), MaxWidth: w}
 	return kit.Overlay(strings.Split(pane, "\n"), box.View(), w, h)
 }
 
