@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/drjzlyan/dhi/internal/ansi"
+	"github.com/drjzlyan/dhi/internal/review"
 	"github.com/drjzlyan/dhi/internal/tasks"
 	"github.com/drjzlyan/dhi/internal/testutil/golden"
 	"github.com/drjzlyan/dhi/internal/workspace"
@@ -164,5 +165,23 @@ func TestAFirstLaunchClaimsNothingNew(t *testing.T) {
 	m.Update(m.readCrewSeen()())
 	if f := m.Fresh(); f != "" {
 		t.Errorf("with no mark: %q", f)
+	}
+}
+
+func TestACardFindsItsReviewByItsOwnBranch(t *testing.T) {
+	rs := []review.Review{
+		{ID: "web-1", Target: review.Target{Member: "web", Head: "feat/limits"}},
+		{ID: "api-1", Target: review.Target{Member: "api", Head: "feat/limits"}},
+		{ID: "api-task-login"},
+	}
+	sets := []tasks.ChangeSet{{Member: "api", Branch: "feat/limits"}}
+	if id := reviewFor(rs, "rate-limit", sets); id != "api-1" {
+		t.Errorf("custom branch: %q", id)
+	}
+	if id := reviewFor(rs, "login", nil); id != "api-task-login" {
+		t.Errorf("default name: %q", id)
+	}
+	if id := reviewFor(rs, "other", nil); id != "" {
+		t.Errorf("no review: %q", id)
 	}
 }
