@@ -1,5 +1,18 @@
 # STATE — current position
 
+### Session 75 (M40 F-189…F-195, branch `m40`; M39 merged as PR #25)
+
+- User asked: merge the fixes, build the recommended features (live crew, team from a description, skill recommendations, Cloudflare-like MCP calling, memory recall) and make the UI something builders come back to.
+- F-193: `internal/agentkit/codemode` runs a script in DHI's own binary under another argv[0] (`IsWorker`, first thing in `main`). Any test binary that calls `mcp_execute` needs the same `TestMain`.
+- F-193 gotcha: hook runners with `Native` skip hooks the CLI fires itself. The CLI never sees a script's inner calls, so they use `Runner.ForInner()`; without it they bypass plugin hooks. `TestAScriptsCallsPassEveryCheck` guards it.
+- F-193: `Bridge.Raw()` returns unfenced replies and is only for codemode. Hook context goes to the agent through `hooks.WithNotes`, so it cannot break JSON a script parses.
+- F-192: tests that set `rt.cfg.Memory` after `New` must also set `rt.mem = recallStore(rt.cfg)`.
+- F-194: "new" is measured against `.dhi/tmp/crew-seen.json`, fixed while CREW is open.
+- Bug found live and fixed: `[`/`]` typed in the composer switched sections (in v0.7.0 too).
+- Open question, not changed: a read-only turn (/plan, /ask) narrows DHI's own tools, but bridged MCP tools keep the agent's own network scope, in direct and code mode alike.
+- Not run live: any of this against a real coding CLI (an offline `claude` stub stood in), an MCP server over the internet, Linux.
+
+
 ### Session 74 (live review + M39 F-185…F-188, branch `m39` from main)
 
 - User asked: run DHI, find issues and missing features, make it the best agentic IDE. Drove the real binary in tmux (demo workspace, offline `claude` stub, throwaway HOME/XDG) at 150 and 72 columns, dusk, dawn and high-contrast.
