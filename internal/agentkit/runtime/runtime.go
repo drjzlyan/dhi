@@ -623,6 +623,14 @@ func envPath(env []string) string {
 	return os.Getenv("PATH")
 }
 
+// NoEngineError refuses an agent with neither its own engine nor a
+// workspace default; setup's "Coding agent" step fixes it (F-185).
+type NoEngineError struct{ Agent string }
+
+func (*NoEngineError) Error() string {
+	return "no engine: set `engine = \"cli:<name>\"` in the manifest or a default `engine` in settings"
+}
+
 // engineName resolves an agent's effective CLI engine: the manifest's
 // engine/runtime when declared, else the workspace default engine, else
 // a named refusal (ADR-0019, ADR-0011). Empty is never a silent
@@ -633,7 +641,7 @@ func (r *Runtime) engineName(m *manifest.Agent) (string, error) {
 	}
 	def := strings.TrimSpace(r.cfg.DefaultEngine)
 	if def == "" {
-		return "", fmt.Errorf("no engine: set `engine = \"cli:<name>\"` in the manifest or a default `engine` in settings")
+		return "", &NoEngineError{Agent: m.ID}
 	}
 	name, err := manifest.ParseEngine(def)
 	if err != nil {

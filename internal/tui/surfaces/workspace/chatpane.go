@@ -9,6 +9,7 @@ import (
 
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 	"github.com/drjzlyan/dhi/internal/agentkit/channelmeta"
+	"github.com/drjzlyan/dhi/internal/agentkit/crew"
 	"github.com/drjzlyan/dhi/internal/agentkit/org"
 	"github.com/drjzlyan/dhi/internal/agentkit/tools"
 	"github.com/drjzlyan/dhi/internal/ansi"
@@ -39,9 +40,17 @@ const (
 // mentions then route through the turn handler exactly like the editor
 // sidebar.
 type chatPane struct {
-	bus *bus.Bus
-	rt  turnHandler // nil → post-only (no crew installed)
-	org *org.Org
+	placed bool   // the message cursor was put somewhere; else it starts on the newest
+	seenAt string // conversation and message count of the last render, to follow arrivals
+	seenN  int
+	skip   int // lines scrolled into the message under the cursor …
+	over   int // … of this many past the pane, for the message skipOf
+	skipOf int64
+	tail   int // message rows of the last render
+	bus    *bus.Bus
+	rt     turnHandler  // nil → post-only (no crew installed)
+	crew   crew.Problem // why rt is nil although agents exist (F-185)
+	org    *org.Org
 
 	// F-017 read-on-open seams: the Model injects both (store-backed).
 	// onRead advances a scope's watermark; unreadFor feeds rail markers.
@@ -176,6 +185,9 @@ func (p *chatPane) hints() []string {
 	if p.railSearching {
 		return []string{"type to filter", "enter open", "esc clear"}
 	}
+	if p.searching || p.reactPick {
+		return nil // the bar above the messages names its keys (F-186)
+	}
 	if p.focus {
 		if bus.IsDM(p.channelName()) { // F-130: only a DM conversation takes an override
 			return []string{"enter send", "^x stop", "/plan", "/model", "/fork", "/compact", "/export", "/new", "esc blur"}
@@ -217,7 +229,7 @@ func (p *chatPane) openChannel(i int) {
 	p.active = i
 	p.threadID = 0
 	p.profileID = ""
-	p.cursor = 0
+	p.toNewest()
 	p.railFocus = false // opening returns focus to the transcript
 	p.railCur = p.railIndexOf(p.channels[i])
 	p.resubscribe()
@@ -304,18 +316,13 @@ func (p *chatPane) openAt(channel string, threadRoot, msgID int64) bool {
 		p.active = i
 		p.profileID = ""
 		p.threadID = threadRoot
-		p.cursor = 0
+		p.toNewest()
 		p.clampRail()
 		p.resubscribe()
 		// Position on the triggering message in the navigable list (the
 		// top-level channel on wide screens, the thread drill-down on
 		// narrow ones).
-		for j, m := range p.navMsgs(p.lastWidth >= slackCtxMin) {
-			if m.ID == msgID {
-				p.cursor = j
-				break
-			}
-		}
+		p.toMessage(msgID)
 		// F-017: jumping into a thread reads that thread (and, per the
 		// Scan rule, its root message).
 		if threadRoot != 0 {
@@ -389,7 +396,7 @@ func (p *chatPane) handleKey(key string) bool {
 		default:
 			p.search, _ = kit.EditQuery(p.search, key)
 		}
-		p.cursor = 0
+		p.toNewest()
 		return true
 	}
 	if p.reactPick {
@@ -471,13 +478,19 @@ func (p *chatPane) handleKey(key string) bool {
 	history := p.navMsgs(p.lastWidth >= slackCtxMin)
 	switch key {
 	case "j", "down":
-		if p.cursor < len(history)-1 {
+		if p.skip < p.over { // a message taller than the pane scrolls first
+			p.skip = min(p.skip+p.scrollStep(), p.over)
+		} else if p.cursor < len(history)-1 {
 			p.cursor++
+			p.skip, p.over, p.placed = 0, 0, true
 		}
 		return true
 	case "k", "up":
-		if p.cursor > 0 {
+		if p.skip > 0 {
+			p.skip = max(p.skip-p.scrollStep(), 0)
+		} else if p.cursor > 0 {
 			p.cursor--
+			p.skip, p.over, p.placed = 0, 0, true
 		}
 		return true
 	case "t":
@@ -485,15 +498,21 @@ func (p *chatPane) handleKey(key string) bool {
 			root := bus.ThreadOf(history[p.cursor])
 			p.threadID = root
 			p.profileID = ""
-			p.cursor = 0
+			if p.lastWidth < slackCtxMin { // wide, the channel keeps its place beside the thread
+				p.toNewest()
+			}
 			// Opening a thread reads it (F-017 Slack rule).
 			p.markThreadRead(root)
 		}
 		return true
 	case "c", "0":
+		root := p.threadID
 		p.threadID = 0
 		p.profileID = ""
-		p.cursor = 0
+		if p.lastWidth < slackCtxMin && root != 0 { // back to where the thread hangs
+			p.toNewest()
+			p.toMessage(root)
+		}
 		return true
 	case "esc":
 		// Close the context pane (thread or profile) — the transcript
@@ -681,6 +700,9 @@ func (p *chatPane) post(text string) {
 		return
 	}
 	p.flash = ""
+	if p.threadID == 0 || p.lastWidth < slackCtxMin {
+		p.toNewest() // you see what you just sent
+	}
 	if p.threadID != 0 {
 		p.markThreadRead(p.threadID)
 	} else {
@@ -820,10 +842,7 @@ func (p *chatPane) renderNarrow(width, height int) []string {
 		return append(lines, p.switcherLines(width, height-len(lines))...)
 	}
 
-	body := height - 5 // rail, rule, header, input/hint, blank
-	if body < 3 {
-		body = 3
-	}
+	body := height - 5 // rail, rule, header, status, composer
 	wrap := width - 8
 	if wrap < 20 {
 		wrap = 20
@@ -837,12 +856,11 @@ func (p *chatPane) renderNarrow(width, height int) []string {
 		lines = append(lines, bar)
 		body--
 	}
-	if body < 3 {
-		body = 3
-	}
-
-	lines = append(lines, p.transcriptRender(history, wrap, body)...)
-
+	// The pending ask and a crew that cannot start show here too: a narrow
+	// window took the keys but never said what they answered (F-188).
+	foot := append(p.crewLines(width), p.askLines(width)...)
+	lines = append(lines, p.docked(history, wrap, max(body-len(foot), 1))...)
+	lines = append(lines, foot...)
 	lines = append(lines, p.statusLine())
 	lines = append(lines, p.composerBar(width))
 	return lines
@@ -872,12 +890,61 @@ func (p *chatPane) transcriptLines(width, height int, wide bool) []string {
 		lines = append(lines, bar)
 		extra++
 	}
-	ask := p.askLines(width)
-	lines = append(lines, p.transcriptRender(history, width, height-3-extra-len(ask))...)
-	lines = append(lines, ask...)
+	foot := append(p.crewLines(width), p.askLines(width)...)
+	lines = append(lines, p.docked(history, width, max(height-3-extra-len(foot), 1))...)
+	lines = append(lines, foot...)
 	lines = append(lines, p.statusLine())
 	lines = append(lines, p.composerBar(width))
 	return lines
+}
+
+// docked fills exactly rows lines, so the composer under them stays on
+// the last row (F-188): messages gather just above it, an empty
+// conversation says so at the top.
+func (p *chatPane) docked(history []bus.Message, width, rows int) []string {
+	lines := p.transcriptRender(history, width, rows)
+	if len(lines) > rows {
+		lines = lines[:rows]
+	}
+	pad := make([]string, rows-len(lines))
+	if len(history) == 0 {
+		return append(lines, pad...)
+	}
+	return append(pad, lines...)
+}
+
+// crewLines says, for as long as it holds, that nobody can answer here
+// and why (F-185).
+func (p *chatPane) crewLines(width int) []string {
+	if p.rt != nil || !p.crew.Any() {
+		return nil
+	}
+	lead := " " + theme.WarningText().Render(theme.GlyphDiamond+" ")
+	var out []string
+	for _, l := range kit.WrapWords("Your agents can't start: "+p.crew.Why, max(width-4, 10)) {
+		out = append(out, kit.PaintRow(lead+theme.TextStyle().Render(l), width, theme.HeaderBg()))
+		lead = "   "
+	}
+	return append(out, kit.PaintRow("   "+theme.Hint().Render(kit.ClipEllipsis(p.crew.Action(), width-4)), width, theme.HeaderBg()))
+}
+
+// scrollStep is how far j and k move inside a message taller than the pane.
+func (p *chatPane) scrollStep() int { return max(p.tail/2, 1) }
+
+// toNewest puts the message cursor on the last message in view.
+func (p *chatPane) toNewest() {
+	p.cursor = maxInt(len(p.navMsgs(p.lastWidth >= slackCtxMin))-1, 0)
+	p.placed = false // the next render settles it, with whatever arrived meanwhile
+}
+
+// toMessage puts the cursor on message id, leaving it when id is not shown.
+func (p *chatPane) toMessage(id int64) {
+	for j, m := range p.navMsgs(p.lastWidth >= slackCtxMin) {
+		if m.ID == id {
+			p.cursor, p.placed = j, true
+			return
+		}
+	}
 }
 
 // pendingAsk is the oldest approval an agent in this channel is waiting
@@ -952,6 +1019,9 @@ func (p *chatPane) pinnedCount() int {
 // composerRow is always rendered (F-026 P3): focused it owns the caret;
 // blurred it stays as the quiet typing affordance instead of vanishing.
 func (p *chatPane) composerRow() string {
+	if p.focus {
+		return kit.Composer(p.input, "write a message — @mention an agent to wake it", true)
+	}
 	return kit.Composer(p.input, "press i to write — @mention an agent to wake it", p.focus)
 }
 
@@ -977,12 +1047,20 @@ func (p *chatPane) transcriptRender(history []bus.Message, width, body int) []st
 		}
 		return kit.EmptyInline("No messages yet", "Press i to say hi, or @mention an agent to put it to work.", width)
 	}
-	if p.cursor >= len(history) {
-		p.cursor = maxInt(len(history)-1, 0)
+	// Reading the newest message, you keep reading the newest: the cursor
+	// follows arrivals. Scrolled back, it stays where you are (F-188).
+	at := p.channelName() + "\x00" + itoa(int(p.threadID)) + "\x00" + p.search
+	if !p.placed || p.cursor >= len(history) || (at == p.seenAt && p.cursor >= p.seenN-1) {
+		p.cursor = len(history) - 1
 	}
-	tr := &kit.Transcript{Width: width, Tail: body, Markdown: kit.ChatMarkdown}
+	p.placed, p.seenAt, p.seenN = true, at, len(history)
+	// While you type there is no message cursor and the newest stay in view.
+	tr := &kit.Transcript{Width: width, Tail: body, Markdown: kit.ChatMarkdown, Nav: true, CursorAt: -1}
+	if id := history[p.cursor].ID; id != p.skipOf {
+		p.skipOf, p.skip = id, 0
+	}
 	if !p.focus {
-		tr.CursorAt = p.cursor
+		tr.CursorAt, tr.Skip = p.cursor, p.skip
 	}
 	for _, msg := range history {
 		row := kit.TrnRow{
@@ -1002,7 +1080,10 @@ func (p *chatPane) transcriptRender(history []bus.Message, width, body int) []st
 		}
 		tr.Rows = append(tr.Rows, row)
 	}
-	return tr.View()
+	out := tr.View()
+	p.over, p.tail = tr.Over(), body
+	p.skip = min(p.skip, p.over)
+	return out
 }
 
 // rowSuffix is the F-035 metadata under a message: a pin marker, an
@@ -1055,7 +1136,7 @@ func (p *chatPane) reactBar() string {
 	for i, tok := range reactionTokens {
 		parts = append(parts, theme.Keycap().Render(itoa(i+1)+" "+tok))
 	}
-	return theme.Hint().Render("react: ") + strings.Join(parts, " ")
+	return theme.Hint().Render("react: ") + strings.Join(parts, " ") + theme.Hint().Render("  esc cancel")
 }
 
 // contextLines renders the right pane: the open thread beside the

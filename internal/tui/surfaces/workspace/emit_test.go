@@ -19,14 +19,14 @@ func TestCreatingATaskReportsItOnlyOnSuccess(t *testing.T) {
 	m.SetEmitter(func(ev string) { got = append(got, ev) })
 
 	m.HandleKey("n")
-	typeInto(t, m, 0, "fix-login")
-	typeInto(t, m, 1, "") // no title: the store refuses
+	typeInto(t, m, ntID, "fix-login")
+	typeInto(t, m, ntTitle, "") // no title: refused
 	m.HandleKey("enter")
 	if len(got) != 0 {
 		t.Fatalf("a refused task reported %v", got)
 	}
 
-	typeInto(t, m, 1, "Fix login race")
+	typeInto(t, m, ntTitle, "Fix login race")
 	m.HandleKey("enter")
 	if len(got) != 1 || got[0] != tutorial.EvTaskCreated {
 		t.Fatalf("a created task reported %v", got)

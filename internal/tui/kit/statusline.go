@@ -12,8 +12,8 @@ import (
 type StatusSegment struct {
 	Text  string
 	Style lipgloss.Style // zero value renders plain
-	// Drop orders the left side's overflow (ADR-0041): 0 never drops;
-	// once every hint is gone, the highest Drop goes first. Key makes the
+	// Drop orders the left side's overflow (ADR-0041): 0 never drops; the
+	// highest goes first, before the last two hints (F-188). Key makes the
 	// segment clickable: KeyAt reports it as a shell key.
 	Drop int
 	Key  string
@@ -167,9 +167,31 @@ func (s *StatusLine) View() string {
 	for !fits() && len(globals) > 1 {
 		globals = globals[:len(globals)-1]
 	}
+	// dropSeg removes the most droppable left segment, false when none is.
+	dropSeg := func() bool {
+		at, worst := -1, 0
+		for i, seg := range segs {
+			if seg.Drop > worst {
+				at, worst = i, seg.Drop
+			}
+		}
+		if at < 0 {
+			return false
+		}
+		segs = append(segs[:at], segs[at+1:]...)
+		render()
+		return true
+	}
 	for !fits() && len(hints) > 0 {
+		if len(hints) <= 2 && dropSeg() { // what you can do here outlasts progress (F-188)
+			continue
+		}
 		hints = hints[:len(hints)-1]
 		dropped = true
+	}
+	if len(s.Hints) > 0 && len(hints) == 0 { // dropping them saved no hint
+		segs = append([]StatusSegment{}, s.Left...)
+		render()
 	}
 	for !fits() && len(globals) > 0 {
 		globals = globals[:len(globals)-1]
@@ -178,21 +200,18 @@ func (s *StatusLine) View() string {
 		dropped = false
 		hints = nil
 	}
-	if !fits() {
-		flash = ""
+	for !fits() && flash != "" && dropSeg() { // an outcome outlasts progress
 	}
-	for !fits() {
-		at, worst := -1, 0
-		for i, seg := range segs {
-			if seg.Drop > worst {
-				at, worst = i, seg.Drop
-			}
+	if !fits() && flash != "" {
+		// Clipped, never dropped while there is room to say something: a
+		// long error used to vanish on a narrow terminal (F-188).
+		if room := runeWidth(flash) - (width() - s.Width); room >= 12 {
+			flash = ClipEllipsis(flash, room)
+		} else {
+			flash = ""
 		}
-		if at < 0 {
-			break
-		}
-		segs = append(segs[:at], segs[at+1:]...)
-		render()
+	}
+	for !fits() && dropSeg() {
 	}
 	r := right()
 	if !fits() {

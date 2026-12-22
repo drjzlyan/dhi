@@ -211,7 +211,7 @@ func TestShellScreensFitTheTerminal(t *testing.T) {
 			screen(fmt.Sprintf("view %d", v))
 			a.Update(key("?"))
 			screen(fmt.Sprintf("view %d help", v))
-			if !strings.Contains(ansi.Strip(a.View().Content), "global keys") {
+			if help := ansi.Strip(a.View().Content); !strings.Contains(help, "j/k scroll") && !strings.Contains(help, "/ search · esc close") {
 				t.Fatalf("view %d at %dx%d: help overlay did not open", v, w, h)
 			}
 			a.Update(key("/"))

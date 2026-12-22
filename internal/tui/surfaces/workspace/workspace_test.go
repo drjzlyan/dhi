@@ -254,10 +254,10 @@ func TestBoardFlows(t *testing.T) {
 	m.taskStore = store
 	m.sec = secBoard
 
-	// Create via modal (slug+title).
+	// Create via modal (title, then an id of your own).
 	m.HandleKey("n")
-	typeInto(t, m, 0, "fix-login")
-	typeInto(t, m, 1, "Fix login race")
+	typeInto(t, m, ntTitle, "Fix login race")
+	typeInto(t, m, ntID, "fix-login")
 	m.HandleKey("enter")
 	if tk, ok := store.Get("fix-login"); !ok || tk.Status != tasks.Backlog {
 		t.Fatalf("card after create = %+v err=%q", tk, m.form.err)

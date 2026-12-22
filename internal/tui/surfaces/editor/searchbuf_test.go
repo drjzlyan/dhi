@@ -398,9 +398,9 @@ func TestResultsPaneOpensBuffer(t *testing.T) {
 	}
 	m.HandleKey("enter")
 	for _, h := range gs.hits {
-		m.Update(hitMsg(h))
+		m.Update(hitMsg{h, m.searchGen})
 	}
-	m.Update(searchDoneMsg{})
+	m.Update(searchDoneMsg{m.searchGen})
 	if !strings.Contains(plainView(m), "o as buffer") {
 		t.Errorf("results footer lacks the key:\n%s", plainView(m))
 	}

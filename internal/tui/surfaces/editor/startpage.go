@@ -81,7 +81,7 @@ func (m *Model) startPage(w int) []string {
 	if m.ws != nil {
 		bs = append(bs, kit.Button{Key: "/", Label: "Find a file", Focused: true})
 		if m.searcher != nil && len(m.members) > 0 {
-			bs = append(bs, kit.Button{Key: "s", Label: "Search code", Variant: theme.ButtonSecondary})
+			bs = append(bs, kit.Button{Key: "s", Label: "Search", Variant: theme.ButtonSecondary})
 		}
 		bs = append(bs, kit.Button{Key: "^t", Label: "Terminal", Variant: theme.ButtonSecondary})
 		if m.chat != nil || m.start.RunStep != nil { // F-118: without a team, ^a sets one up

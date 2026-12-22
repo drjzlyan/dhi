@@ -44,6 +44,10 @@ GOBIN="$WORK" go install "$FREEZE"
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}
 (cd "$ROOT" && XDG_DATA_HOME="$DATA" go run ./scripts/demo "$WORK/acme")
 
+# The demo folder is trusted, so opening a file does not stop on the trust
+# card (F-148) and swallow the keys meant for the editor.
+printf '{"trusted": ["%s"]}\n' "$(cd "$WORK/acme" && pwd -P)" >"$WORK/cfg/dhi/trust.json"
+
 cat >"$WORK/tmux.conf" <<'EOF'
 set -g default-terminal "tmux-256color"
 set -as terminal-features ",*:RGB"
@@ -71,7 +75,7 @@ shot() {
 		sleep 0.5
 	done
 	sleep 1
-	tmux -L "$SOCK" capture-pane -e -p -t s |
+	tmux -L "$SOCK" capture-pane -e -N -p -t s |
 		FG="$FG" BG="$BG" python3 -c 'import os, sys; sys.stdout.write(sys.stdin.read().replace("\x1b[39m", "\x1b[38;2;" + os.environ["FG"] + "m").replace("\x1b[49m", "\x1b[48;2;" + os.environ["BG"] + "m"))' \
 			>"$WORK/$name.ansi"
 	"$WORK/freeze" --language ansi --window --border.radius 10 --background "$CANVAS" \
@@ -106,7 +110,7 @@ echo "capturing…"
 { [ -z "$WANT" ] || [ "$WANT" = terminal ]; } && shot terminal 150x40 1 Enter j j j Enter C-t g i t ' ' l o g ' ' - - o n e l i n e ' ' - 5 Enter
 { [ -z "$WANT" ] || [ "$WANT" = ideator ]; } && shot ideator 150x40 3
 { [ -z "$WANT" ] || [ "$WANT" = settings ]; } && shot settings 150x40 5
-{ [ -z "$WANT" ] || [ "$WANT" = dialog ]; } && shot dialog 150x40 2 n c s v - e x p o r t Tab E x p o r t ' ' r e p o r t s ' ' a s ' ' C S V
+{ [ -z "$WANT" ] || [ "$WANT" = dialog ]; } && shot dialog 150x40 2 n E x p o r t ' ' r e p o r t s ' ' a s ' ' C S V Tab Tab Right
 { [ -z "$WANT" ] || [ "$WANT" = inbox ]; } && shot inbox 150x40 2 '['
 { [ -z "$WANT" ] || [ "$WANT" = help ]; } && shot help 150x40 2 '?'
 { [ -z "$WANT" ] || [ "$WANT" = narrow ]; } && shot narrow 72x30 2

@@ -166,7 +166,7 @@ func TestFuzzyFindOpensAndReveals(t *testing.T) {
 	if !m.HandleKey("/") {
 		t.Fatal("/ did not open finder")
 	}
-	if !strings.Contains(plainView(m), "find file") {
+	if !strings.Contains(plainView(m), "find a file") {
 		t.Fatalf("finder overlay missing:\n%s", m.View())
 	}
 
@@ -259,9 +259,9 @@ func TestEditorSearchGolden(t *testing.T) {
 	}
 	m.HandleKey("enter")
 	for _, h := range ss.hits {
-		m.Update(hitMsg(h))
+		m.Update(hitMsg{h, m.searchGen})
 	}
-	m.Update(searchDoneMsg{})
+	m.Update(searchDoneMsg{m.searchGen})
 	golden.Snapshot(t, "editor_search_results_100x30", m.View())
 }
 

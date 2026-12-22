@@ -1,5 +1,17 @@
 # STATE — current position
 
+### Session 74 (live review + M39 F-185…F-188, branch `m39` from main)
+
+- User asked: run DHI, find issues and missing features, make it the best agentic IDE. Drove the real binary in tmux (demo workspace, offline `claude` stub, throwaway HOME/XDG) at 150 and 72 columns, dusk, dawn and high-contrast.
+- F-185: one agent without an engine makes the whole runtime nil. The reason only reached stderr. `agentkit/crew.Problem` now carries it to the editor, channels, hand-off and tab bar; `ctrl+a` opens the `cli` step. Saving that step relaunches DHI and the crew starts.
+- F-186: surfaces return no hints under a dialog. New editor cards must be added to `Model.cardOpen`.
+- F-187: `hitMsg`/`searchDoneMsg` carry `searchGen`; `queueLiveSearch` debounces, capped at `liveSearchCap`.
+- F-188: `chatPane.docked` keeps the composer on the last row; `placed/seenAt/seenN` make the cursor follow arrivals. `kit.Transcript` marks a cursor only with `Nav`: the Ideator and the crew panel used to mark their first row.
+- Next: F-189 (live crew overview) is a spec only; it needs the user's yes.
+- Channel `j`/`k` scroll inside a message taller than the pane (`Transcript.Skip`/`Over`).
+- Not run live: a real CLI login, an approval or plan card answered end to end, ctrl+k, acting on an inbox item.
+- Gates: race tests, vet, gofmt and `make lint` green; five goldens regenerated on purpose.
+
 ### Session 73 (PR #19 review + live run, branch `m38`)
 
 - Reviewed PR #19 before merge: CI 4/4 green, `make verify` (race) green, `golangci-lint` 0 issues.

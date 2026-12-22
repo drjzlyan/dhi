@@ -65,6 +65,7 @@ type App struct {
 	gate       Gate
 	gateRan    bool
 	queuedGate Gate               // started after the current input (QueueGate)
+	crewDown   bool               // the roster's agents cannot start (F-185)
 	setupGate  func() Gate        // palette "Run setup wizard" (F-043)
 	commands   []surfaces.Command // app-wide palette commands cmd adds
 	// setupItems/setupRun back the setup pill and palette entries.
@@ -136,8 +137,14 @@ func (a *App) Active() surfaces.Surface { return a.surfaces[a.active] }
 // presence chip ("⠹ 2 agents working"). Call before Init.
 func (a *App) SetActivity(fn func() int) { a.activity = fn }
 
+// SetCrewDown marks a roster whose agents cannot start (F-185).
+func (a *App) SetCrewDown(down bool) { a.crewDown = down }
+
 // activityChip renders the presence chip, "" when nothing is running.
 func (a *App) activityChip() string {
+	if a.crewDown { // F-185: a team that cannot start says so everywhere
+		return theme.WarningText().Render(theme.GlyphDiamond + " agents can't start ")
+	}
 	if a.activity == nil {
 		return ""
 	}
@@ -737,6 +744,13 @@ func (a *App) openPalette() {
 	add := func(group, title, hint string, run func() tea.Cmd) {
 		items = append(items, kit.PaletteItem{Group: group, Title: title, Hint: hint, Data: run})
 	}
+	// Actions for what is in front of you come before places to go (F-188).
+	if cp, ok := a.Active().(surfaces.CommandProvider); ok {
+		for _, c := range cp.Commands() {
+			c := c
+			add(c.Group, c.Title, c.Hint, c.Run)
+		}
+	}
 	for i, s := range a.surfaces {
 		i := i
 		hint := ""
@@ -747,12 +761,6 @@ func (a *App) openPalette() {
 			a.selectSurface(i)
 			return a.transitionCmd()
 		})
-	}
-	if cp, ok := a.Active().(surfaces.CommandProvider); ok {
-		for _, c := range cp.Commands() {
-			c := c
-			add(c.Group, c.Title, c.Hint, c.Run)
-		}
 	}
 	if _, _, ok := a.setupPending(); ok {
 		add("Setup", "Continue setup", "", func() tea.Cmd { a.setupNext(); return a.takeQueuedGate() })

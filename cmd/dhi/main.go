@@ -9,6 +9,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"github.com/drjzlyan/dhi/internal/checkpoint"
 	"github.com/drjzlyan/dhi/internal/editshim"
@@ -29,6 +30,7 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/budget"
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 	"github.com/drjzlyan/dhi/internal/agentkit/clirun"
+	"github.com/drjzlyan/dhi/internal/agentkit/crew"
 	"github.com/drjzlyan/dhi/internal/agentkit/dhitools"
 	"github.com/drjzlyan/dhi/internal/agentkit/episode"
 	"github.com/drjzlyan/dhi/internal/agentkit/forge"
@@ -270,7 +272,11 @@ func runTUI() (relaunch bool) {
 	var agentRT *agentkitRuntime.Runtime
 	// F-182: the AI parts of a branch, commit or PR nobody's agent is
 	// writing are written by the default agent, once the team is up.
+	var crewProblem crew.Problem // why agentRT is nil although a roster exists
 	writer := func(ctx context.Context, req conventions.GenRequest) (map[string]string, error) {
+		if agentRT == nil && crewProblem.Any() {
+			return nil, errors.New(crewProblem.Line())
+		}
 		if agentRT == nil {
 			return nil, fmt.Errorf("no agents yet to write the AI parts ({ai:…}) — ctrl+a sets up a team, or write them yourself")
 		}
@@ -339,8 +345,12 @@ func runTUI() (relaunch bool) {
 			} else if len(changed) > 0 {
 				fmt.Fprintln(os.Stderr, "dhi: default fallback engine set for:", strings.Join(changed, ", "))
 			}
-			agentRT = newAgentRuntime(ws, messageBus, guardWorkspace(decision.Sandbox, ws), agentEnv, cfg.Engine, gitRunner, identityFn, sessionStore, runRunner, editorBridge, wsScopes, taskStore, reviewSvc, rgSearcher, mcpStore, convLive.Source(), cliLook, decision.Worktrees,
+			var rtErr error
+			agentRT, rtErr = newAgentRuntime(ws, messageBus, guardWorkspace(decision.Sandbox, ws), agentEnv, cfg.Engine, gitRunner, identityFn, sessionStore, runRunner, editorBridge, wsScopes, taskStore, reviewSvc, rgSearcher, mcpStore, convLive.Source(), cliLook, decision.Worktrees,
 				liveTuning(userCfg, wsCfg, cfg, identityFn), writer)
+			// F-185: the alt screen hides stderr, so the UI carries the reason.
+			crewProblem = crew.Diagnose(rtErr)
+			edOpts = append(edOpts, editor.WithCrewProblem(crewProblem))
 			if agentRT != nil {
 				// F-071: a held sub-card starts the moment its blockers are
 				// done, whoever moved them.
@@ -512,6 +522,7 @@ func runTUI() (relaunch bool) {
 			WorktreeHint: worktreeHint(decision.Worktrees),
 			Bus:          messageBus,
 			Runtime:      crewRT,
+			CrewProblem:  crewProblem,
 			Tasks:        taskStore,
 			Roster:       crewRT,
 			ReviewSvc:    reviewSvc,
@@ -634,6 +645,7 @@ func runTUI() (relaunch bool) {
 	if agentRT != nil {
 		a.SetActivity(agentRT.ActiveCount)
 	}
+	a.SetCrewDown(crewProblem.Any())
 
 	// Tutorials (F-048): lessons in the palette; progress lives in the user
 	// setup state, so a finished lesson shows a check everywhere.
@@ -1619,14 +1631,14 @@ type liveCrew interface {
 	CancelChannel(channel string) int
 }
 
-func newAgentRuntime(ws *workspace.Workspace, b *bus.Bus, sb sandbox.Sandbox, cliEnv []string, defaultEngine string, gitRunner *gitcore.Runner, identityFn gitcore.IdentityFunc, sessionStore *ideation.Store, runRunner dhitools.CommandRunner, editor dhitools.EditorAPI, workspaceScopes scopes.Set, taskStore *tasks.Store, reviewSvc *review.Service, kbSearcher search.Searcher, mcpStore *mcpserver.Store, conv conventions.Source, cliLook func(string) (string, error), wt worktrees.Layout, tune func() agentkitRuntime.Tuning, gen conventions.Generator) *agentkitRuntime.Runtime {
+func newAgentRuntime(ws *workspace.Workspace, b *bus.Bus, sb sandbox.Sandbox, cliEnv []string, defaultEngine string, gitRunner *gitcore.Runner, identityFn gitcore.IdentityFunc, sessionStore *ideation.Store, runRunner dhitools.CommandRunner, editor dhitools.EditorAPI, workspaceScopes scopes.Set, taskStore *tasks.Store, reviewSvc *review.Service, kbSearcher search.Searcher, mcpStore *mcpserver.Store, conv conventions.Source, cliLook func(string) (string, error), wt worktrees.Layout, tune func() agentkitRuntime.Tuning, gen conventions.Generator) (*agentkitRuntime.Runtime, error) {
 	roster, err := manifest.LoadDir(filepath.Join(ws.Root, workspace.DirAgents))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "dhi: agent roster:", err)
-		return nil
+		return nil, err
 	}
 	if len(roster) == 0 {
-		return nil
+		return nil, nil
 	}
 	company, err := agentkitOrg.Load(ws.Root)
 	if err != nil {
@@ -1782,9 +1794,9 @@ func newAgentRuntime(ws *workspace.Workspace, b *bus.Bus, sb sandbox.Sandbox, cl
 	}, roster)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "dhi: agent runtime:", err)
-		return nil
+		return nil, err
 	}
-	return rt
+	return rt, nil
 }
 
 // branchVars supplies the placeholders a branch pattern may use:

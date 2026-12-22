@@ -52,9 +52,13 @@ type TrnRow struct {
 type Transcript struct {
 	Rows     []TrnRow
 	Width    int
-	CursorAt int                                     // TrnRow index carrying the cursor marker; -1 = none
+	Nav      bool                                    // rows are navigable: a fixed two-cell gutter holds the marker (F-188)
+	CursorAt int                                     // with Nav: the TrnRow index carrying the marker; -1 = none
+	Skip     int                                     // lines scrolled into the cursor row when it is taller than Tail
 	Tail     int                                     // visible lines; 0 = all; the window follows CursorAt
 	Markdown func(markdown string, width int) string // injected seam
+
+	over int
 }
 
 // authorW is the padded author-label width across the row set —
@@ -83,6 +87,10 @@ func (t *Transcript) textCol() int {
 	return col
 }
 
+// Over is how many lines of the cursor row did not fit in Tail at the last
+// View: how far Skip can go.
+func (t *Transcript) Over() int { return t.over }
+
 // View renders the wrapped transcript lines. Empty row sets return nil
 // so surfaces keep their own empty states.
 func (t *Transcript) View() []string {
@@ -93,11 +101,15 @@ func (t *Transcript) View() []string {
 	textW := clamp(t.Width-col-2, 4, t.Width)
 	var out []string
 	firstLineOf := make([]int, len(t.Rows))
+	t.over = 0
 	prevDay := ""
 	for ri, r := range t.Rows {
 		marker := ""
-		if ri == t.CursorAt {
-			marker = theme.GlyphCursor + " "
+		if t.Nav {
+			marker = "  " // reserved, so the author never moves with the cursor
+			if ri == t.CursorAt {
+				marker = theme.AccentText().Render(theme.GlyphCursor) + " "
+			}
 		}
 		if !r.At.IsZero() {
 			day := r.At.Format("Mon Jan 2")
@@ -119,8 +131,7 @@ func (t *Transcript) View() []string {
 		}
 		// The label clips into the fixed prefix budget (thread tags
 		// included) so every row's text starts at the same column; the
-		// cursor marker eats two cells of the label budget so the row
-		// keeps the shared column.
+		// gutter comes out of the label budget.
 		labelW := col - 6
 		if marker != "" {
 			labelW = col - 8
@@ -143,12 +154,22 @@ func (t *Transcript) View() []string {
 	// the cursor row's first line so `k`-nav into older messages keeps
 	// its target visible — a cursor can never vanish into the clipped
 	// block invisibly.
+	if t.Tail > 0 && t.Nav && t.CursorAt >= 0 && t.CursorAt < len(firstLineOf) {
+		end := len(out)
+		if t.CursorAt+1 < len(firstLineOf) {
+			end = firstLineOf[t.CursorAt+1]
+		}
+		t.over = max(end-firstLineOf[t.CursorAt]-t.Tail, 0)
+	}
 	if t.Tail > 0 && t.Tail < len(out) {
 		from := clamp(len(out)-t.Tail, 0, len(out)-1)
-		if t.CursorAt >= 0 && t.CursorAt < len(firstLineOf) {
+		if t.Nav && t.CursorAt >= 0 && t.CursorAt < len(firstLineOf) {
 			cur := clamp(firstLineOf[t.CursorAt], 0, len(out)-1)
 			if cur < from {
 				from = cur
+			}
+			if over := t.Over(); over > 0 {
+				from = clamp(cur+min(t.Skip, over), 0, len(out)-1)
 			}
 			if cur >= from+t.Tail {
 				from = cur - t.Tail + 1

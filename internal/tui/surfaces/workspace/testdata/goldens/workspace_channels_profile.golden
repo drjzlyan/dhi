@@ -1,9 +1,9 @@
- CHANNELS          #general                                                                                   
-  #general         ── Sat Sep 19 ──────────────────────────────────────────────                               
-  #frontend        ▌ you   10:00  please review the login flow ↳ 1 reply         ◇ no thread open             
-                   scout   10:00  @you summary posted to the board card            threads open here          
- DIRECT MESSAGES                                                                                              
-  scout             › press i to write — @mention an agent to wake it                                         
+ CHANNELS          #general                                                scout                              
+  #general                                                                                                    
+  #frontend                                                               model mock-1                        
+                                                                          teams frontend                      
+ DIRECT MESSAGES                                                          tasks 1 open · 0 done               
+  scout                                                                                                       
                                                                                                               
                                                                                                               
                                                                                                               
@@ -15,8 +15,8 @@
                                                                                                               
                                                                                                               
                                                                                                               
+                   ── Sat Sep 19 ────────────────────────────────────────                                     
+                     you   10:00  please review the login flow ↳ 1 reply                                      
+                   ▌ scout 10:00  @you summary posted to the board card                                       
                                                                                                               
-                                                                                                              
-                                                                                                              
-                                                                                                              
-                                                                                                              
+                    › press i to write — @mention an agent to wake it                                         
