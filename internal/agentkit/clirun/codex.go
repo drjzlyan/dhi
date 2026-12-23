@@ -14,7 +14,7 @@
 //	item.completed            → agent_message { text }
 //	                           | command_execution { command, status,
 //	                             aggregated_output, exit_code }
-//	                           | file_change { path }
+//	                           | file_change { changes: [{ path, kind }] }
 //	turn.completed            → usage { input_tokens, cached_input_tokens,
 //	                             cache_write_input_tokens, output_tokens,
 //	                             reasoning_output_tokens }
@@ -174,9 +174,10 @@ type codexItem struct {
 		Status   string `json:"status"`
 		ExitCode int    `json:"exit_code"`
 		Output   string `json:"aggregated_output"`
-		Path     string `json:"path"`
+		Changes  []struct {
+			Path string `json:"path"`
+		} `json:"changes"`
 	} `json:"item"`
-	Path     string     `json:"path"`
 	ThreadID string     `json:"thread_id"`
 	Usage    codexUsage `json:"usage"`
 }
@@ -258,7 +259,20 @@ func codexLineEvents(it codexItem) (StreamEvent, bool) {
 				truncate(strings.TrimSpace(it.Item.Command), 160),
 				Call: ToolCall("command", strings.TrimSpace(it.Item.Command))}, true
 		case "file_change":
-			return StreamEvent{Kind: EventCommand, Detail: "file_change: " + it.Item.Path}, true
+			// Started and completed carry the same paths: one row per edit,
+			// when it is known whether it landed.
+			if it.Type != "item.completed" {
+				return StreamEvent{}, false
+			}
+			paths := make([]string, 0, len(it.Item.Changes))
+			for _, c := range it.Item.Changes {
+				paths = append(paths, c.Path)
+			}
+			list := truncate(strings.Join(paths, ", "), 160)
+			if it.Item.Status == "failed" {
+				return StreamEvent{Kind: EventError, Detail: "file change failed: " + list}, true
+			}
+			return StreamEvent{Kind: EventCommand, Detail: "file_change: " + list}, true
 		case "agent_message":
 			text := strings.TrimSpace(it.Item.Text)
 			if text == "" {

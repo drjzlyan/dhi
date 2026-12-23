@@ -368,7 +368,7 @@ func (m *Model) boardBody(w, h int) string {
 		detailLines = boardDetailLines(tk, wrapW, root, m.cardWorking(tk))
 		detailLines = append(detailLines, m.episodeLines(tk, wrapW)...)
 		detailLines = append(detailLines, boardNotesLines(tk, wrapW, detailW > 0, m.now)...)
-		if m.working != nil && tk.ThreadChannel != "" && m.working(tk.ThreadChannel, tk.ThreadID) {
+		if m.cardWorking(tk) {
 			detailLines = append(detailLines, theme.SuccessText().Render("● agent working — live in the thread"))
 		}
 	}
@@ -386,8 +386,7 @@ func (m *Model) boardBody(w, h int) string {
 		laneW := board.LaneWidth(i)
 		rows := make([]string, 0, len(g[i]))
 		for _, tk := range g[i] {
-			working := m.working != nil && tk.ThreadChannel != "" && m.working(tk.ThreadChannel, tk.ThreadID)
-			rows = append(rows, boardCard(tk, laneW, m.boardMarks[tk.Slug], working))
+			rows = append(rows, boardCard(tk, laneW, m.boardMarks[tk.Slug], m.cardWorking(tk)))
 		}
 		cols[i] = kit.Column{
 			Title: string(st), Cursor: m.boardCur[i], Rows: rows,

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -155,6 +156,10 @@ type Task struct {
 
 	ThreadChannel string
 	ThreadID      int64
+	// AlsoThreads are other conversations working on this card (F-198):
+	// a hand-off in the team channel and a request in #general share its
+	// worktree. ThreadChannel/ThreadID is the latest to join.
+	AlsoThreads []ThreadRef
 
 	ChangeSets []ChangeSet
 	Runs       []Run // turn history; append-only (F-013)
@@ -270,6 +275,20 @@ type Run struct {
 	Session string `toml:"session,omitempty"`
 }
 
+// ThreadRef names one conversation thread.
+type ThreadRef struct {
+	Channel string `toml:"channel"`
+	ID      int64  `toml:"id"`
+}
+
+// Threads lists every conversation bound to the card, latest first.
+func (t Task) Threads() []ThreadRef {
+	if t.ThreadChannel == "" {
+		return nil
+	}
+	return append([]ThreadRef{{t.ThreadChannel, t.ThreadID}}, t.AlsoThreads...)
+}
+
 // file is the on-disk TOML shape.
 type file struct {
 	Schema        int           `toml:"schema"`
@@ -283,6 +302,7 @@ type file struct {
 	Due           string        `toml:"due,omitempty"`
 	ThreadChannel string        `toml:"thread_channel"`
 	ThreadID      int64         `toml:"thread_id"`
+	AlsoThreads   []ThreadRef   `toml:"also_thread,omitempty"`
 	ChangeSets    []ChangeSet   `toml:"changeset"`
 	Runs          []Run         `toml:"run"`
 	Workflow      string        `toml:"workflow,omitempty"`
@@ -454,6 +474,7 @@ func parseCard(path, slug string) (Task, error) {
 		Due:           due,
 		ThreadChannel: f.ThreadChannel,
 		ThreadID:      f.ThreadID,
+		AlsoThreads:   f.AlsoThreads,
 		ChangeSets:    f.ChangeSets,
 		Runs:          f.Runs,
 		Workflow:      f.Workflow,
@@ -730,12 +751,35 @@ func (s *Store) Assign(slug, who string) error {
 	return s.AssignAs(slug, who, "")
 }
 
-// BindThread records the conversation that carries this task's progress.
+// BindThread moves the task to one conversation; any other loses it (a
+// hand-off to someone else). JoinThread adds one instead.
 func (s *Store) BindThread(slug, channel string, threadID int64) error {
 	if channel != "" && !bus.ValidChannel(channel) {
 		return fmt.Errorf("tasks: bad thread channel %q", channel)
 	}
-	return s.mutate(slug, func(t *Task) { t.ThreadChannel, t.ThreadID = channel, threadID })
+	return s.mutate(slug, func(t *Task) {
+		if t.ThreadChannel != channel || t.ThreadID != threadID {
+			t.ThreadChannel, t.ThreadID, t.AlsoThreads = channel, threadID, nil
+		}
+	})
+}
+
+// JoinThread binds one more conversation to the task and keeps those
+// already working on it, so none of them loses the worktree (F-198).
+func (s *Store) JoinThread(slug, channel string, threadID int64) error {
+	if !bus.ValidChannel(channel) {
+		return fmt.Errorf("tasks: bad thread channel %q", channel)
+	}
+	return s.mutate(slug, func(t *Task) {
+		ref := ThreadRef{channel, threadID}
+		var also []ThreadRef // a new slice: readers hold the old one
+		for _, r := range t.Threads() {
+			if r != ref {
+				also = append(also, r)
+			}
+		}
+		t.ThreadChannel, t.ThreadID, t.AlsoThreads = channel, threadID, also
+	})
 }
 
 // Attach creates a ChangeSet: worktree through the injected seam plus a
@@ -882,6 +926,11 @@ func (s *Store) FindByThread(channel string, threadID int64) (Task, bool) {
 			return t, true
 		}
 	}
+	for _, slug := range s.order { // the latest thread of a card wins above
+		if t := s.tasks[slug]; slices.Contains(t.AlsoThreads, ThreadRef{channel, threadID}) {
+			return t, true
+		}
+	}
 	return Task{}, false
 }
 
@@ -939,7 +988,7 @@ func writeCard(path string, t Task) error {
 		Schema: SchemaVersion, Title: t.Title, Status: t.Status,
 		Assignee: t.Assignee, Team: t.Team,
 		Labels: t.Labels, Priority: t.Priority, Epic: t.Epic, Due: t.Due,
-		ThreadChannel: t.ThreadChannel, ThreadID: t.ThreadID,
+		ThreadChannel: t.ThreadChannel, ThreadID: t.ThreadID, AlsoThreads: t.AlsoThreads,
 		PRNumber: t.PRNumber, PRURL: t.PRURL,
 		Parent: t.Parent, DependsOn: t.DependsOn, Held: t.Held,
 		Comments: t.Comments, Activity: t.Activity,

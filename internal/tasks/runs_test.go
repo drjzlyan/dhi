@@ -97,3 +97,44 @@ func TestFindByThread(t *testing.T) {
 		t.Error("empty channel matched")
 	}
 }
+
+// F-198: a second conversation on a card must not take it from the first.
+func TestJoinThreadKeepsTheOthers(t *testing.T) {
+	s, ws := setupStore(t)
+	if err := s.Create("a", "A", "alice", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []ThreadRef{{"#api", 8}, {"#general", 18}, {"#api", 8}} {
+		if err := s.JoinThread("a", r.Channel, r.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s2, err := Open(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, st := range map[string]*Store{"live": s, "reopened": s2} {
+		for _, r := range []ThreadRef{{"#api", 8}, {"#general", 18}} {
+			if tk, ok := st.FindByThread(r.Channel, r.ID); !ok || tk.Slug != "a" {
+				t.Errorf("%s: %v lost its card", name, r)
+			}
+		}
+		if tk, _ := st.Get("a"); len(tk.Threads()) != 2 || tk.ThreadChannel != "#api" {
+			t.Errorf("%s: threads = %v", name, tk.Threads())
+		}
+	}
+	// Saving the thread form unchanged drops nothing.
+	if err := s.BindThread("a", "#api", 8); err != nil {
+		t.Fatal(err)
+	}
+	if tk, _ := s.Get("a"); len(tk.Threads()) != 2 {
+		t.Errorf("an unchanged thread dropped the others: %v", tk.Threads())
+	}
+	// A hand-off moves the card: the old conversations let go.
+	if err := s.BindThread("a", "dm:bob", 3); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.FindByThread("#general", 18); ok {
+		t.Error("a handed-off card kept its old thread")
+	}
+}

@@ -3,6 +3,7 @@ package workspace
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,9 +27,9 @@ type threadCanceller interface {
 	CancelThread(channel string, thread int64) int
 }
 
-// cardWorking reports a live turn on the card's thread.
+// cardWorking reports a live turn on any of the card's threads.
 func (m *Model) cardWorking(tk tasks.Task) bool {
-	return m.working != nil && tk.ThreadChannel != "" && m.working(tk.ThreadChannel, tk.ThreadID)
+	return m.working != nil && slices.ContainsFunc(tk.Threads(), func(r tasks.ThreadRef) bool { return m.working(r.Channel, r.ID) })
 }
 
 // assigneeChip names who owns a card: a working agent with a filled
@@ -345,7 +346,13 @@ func (m *Model) reassign(slug, who string) {
 	}
 	prev := tk.Assignee
 	if prev != "" && prev != bus.Human && tk.ThreadChannel != "" {
-		if c, ok := m.rt.(threadCanceller); ok && c.CancelThread(tk.ThreadChannel, tk.ThreadID) > 0 {
+		n := 0
+		if c, ok := m.rt.(threadCanceller); ok {
+			for _, r := range tk.Threads() {
+				n += c.CancelThread(r.Channel, r.ID)
+			}
+		}
+		if n > 0 {
 			_ = m.taskStore.AddComment(slug, bus.Human, fmt.Sprintf("Stopped %s's turn: the card moved to %s.", prev, orWord(who, "nobody")))
 		}
 	}

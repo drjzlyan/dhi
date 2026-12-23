@@ -162,6 +162,10 @@ func seatbeltProfile(rw, ro []string, allowNetwork bool, guard, reopen []string)
 		b.WriteString("(deny network*)\n")
 	}
 	b.WriteString("(allow process-fork)\n")
+	// A child may stop what it started (a dev server, a hung test), and
+	// nothing outside its own sandbox. Without this every kill fails EPERM
+	// and the CLI leaves its background commands running (live, codex).
+	b.WriteString("(allow signal (target same-sandbox))\n")
 	b.WriteString("(allow sysctl-read)\n")
 	b.WriteString("(allow mach-lookup)\n")
 	// Reading preferences, managed ones included, goes through cfprefsd's

@@ -1186,3 +1186,4 @@ Tracker: `docs/gaps.md` (one checkbox per gap; that file is the source of truth)
 - [x] F-195 one look for selection, dialogs and paths
 - [x] F-196 read-only turns ask before MCP tools
 - [x] F-197 codex runs with DHI's MCP servers only
+- [x] F-198 what a real run with Claude and Codex broke

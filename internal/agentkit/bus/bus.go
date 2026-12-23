@@ -387,20 +387,36 @@ func (b *Bus) Post(m Message) (Message, error) {
 	return m, nil
 }
 
-// mentionRe finds "@agent" tokens (word-ish slugs).
-var mentionRe = regexp.MustCompile(`(?:^|\s)@([a-z0-9][a-z0-9._-]*)`)
+// mentionRe finds "@agent" tokens (word-ish slugs), in any case: the crew
+// is shown as "Forge", so that is what people type.
+var mentionRe = regexp.MustCompile(`(?i)(?:^|\s)@([a-z0-9][a-z0-9._-]*)`)
 
-// Mentions extracts distinct agent ids mentioned in text, in order.
+// Mentions extracts distinct agent ids mentioned in text, in order. Ids are
+// lowercase, and a full stop after the name ends the sentence, not the name.
 func Mentions(text string) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, m := range mentionRe.FindAllStringSubmatch(text, -1) {
-		if !seen[m[1]] {
-			seen[m[1]] = true
-			out = append(out, m[1])
+		id := strings.ToLower(strings.TrimRight(m[1], "."))
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
 		}
 	}
 	return out
+}
+
+// Addressed reports whether text names someone: a known id in any case, or
+// a lowercase @name even when nobody has it (a typo is not the default
+// agent's). "@Override" and "@README.md" are neither.
+func Addressed(text string, known func(id string) bool) bool {
+	for _, m := range mentionRe.FindAllStringSubmatch(text, -1) {
+		name := strings.TrimRight(m[1], ".")
+		if id := strings.ToLower(name); id == name || known(id) {
+			return true
+		}
+	}
+	return false
 }
 
 // ThreadOf returns the thread root id for m (its own id at top level).
