@@ -13,8 +13,10 @@
 - Open, older than F-196 (see its "Known gaps"): `ReadOnlyTurn` passes no plugin hooks.
 - F-197: before each codex spawn DHI runs `codex mcp list --json` in the run's folder and sandbox and switches every server off with one `mcp_servers={…}` override, placed before `mcp_servers.dhi.*` (after it, it wipes DHI's). Gotcha: `codex exec` trusts an unseen folder by itself and then loads the repo's `.codex/config.toml`, but `mcp list` hides those servers, so the list is taken with the folder and its parents trusted. The listing runs with `clirun.NoNetworkEnv`: codex contacts url servers while listing and sends the env values their entry asks for. Claude now gets `--strict-mcp-config` on runs without DHI's tools too. Rerun `DHI_LIVE_MCP=1 go test ./internal/agentkit/clirun -run TestCodexOffersOnly` on a new codex version (no tokens; checked on 0.167.0).
 - Open: opencode, cursor-agent and copilot may load the user's own MCP servers in normal turns (F-197 "Not covered").
+- F-198 (branch `live-run-fixes`, on top of `codex-mcp-gate`): first real task on both real CLIs. Claude finished; codex looped forever because `work_branch` took a card from the thread already on it. `tasks.JoinThread` adds a thread, `BindThread` still moves the card. The other five fixes are in the spec.
+- To repeat the live run: real HOME (the CLIs' logins), throwaway `XDG_CONFIG_HOME`/`XDG_DATA_HOME`, demo workspace, tmux. Always watch `.dhi/agents/<id>/runs`: a loop costs real quota.
 - PR #26 was merged with the user's admin override: the macOS CI job never got a runner in four tries. Get a green macOS run before tagging.
-- Not run live: any of this against a real coding CLI (an offline `claude` stub stood in), an MCP server over the internet, Linux.
+- Run live on real claude 2.1.355 and codex 0.167.0 (F-198). Not run live: opencode, cursor-agent, copilot, antigravity, an MCP server over the internet, Linux.
 
 
 ### Session 74 (live review + M39 F-185…F-188, branch `m39` from main)

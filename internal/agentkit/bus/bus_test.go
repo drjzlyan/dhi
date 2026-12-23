@@ -227,3 +227,12 @@ func TestSubscribeAllChannels(t *testing.T) {
 		t.Fatal("posting to * must be refused")
 	}
 }
+
+// F-198: the crew is shown as "Forge", so "@Forge" must reach forge. It
+// used to match nobody and go to the default agent.
+func TestMentionsIgnoreCaseAndFullStop(t *testing.T) {
+	got := Mentions("@Forge fix it, then ask @Sage.")
+	if len(got) != 2 || got[0] != "forge" || got[1] != "sage" {
+		t.Fatalf("mentions = %q", got)
+	}
+}

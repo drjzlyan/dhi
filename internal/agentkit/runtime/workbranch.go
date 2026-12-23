@@ -60,7 +60,7 @@ func (r *Runtime) continueTurn(ctx context.Context, agentID string, trigger bus.
 // workBranchSeam backs the work_branch tool (F-086): it gives a chat
 // turn the card, convention branch and worktree a task turn gets, so
 // code work never lands on the shared checkout's default branch. An
-// existing slug the agent owns is resumed (its thread rebinds here).
+// existing slug the agent owns is resumed; the threads already on it keep it.
 // With carry, uncommitted changes in the member checkout move into the
 // new worktree (stash, then pop there) — the yume-forge case, where the
 // fixes were already made in place.
@@ -92,7 +92,7 @@ func (r *Runtime) workBranchSeam(agentID string, trigger bus.Message, rl *relaun
 		case t.Assignee != agentID:
 			return "", fmt.Errorf("task %s belongs to %s; pick another slug", slug, orNobody(t.Assignee))
 		}
-		if err := r.cfg.Tasks.BindThread(slug, trigger.Channel, bus.ThreadOf(trigger)); err != nil {
+		if err := r.cfg.Tasks.JoinThread(slug, trigger.Channel, bus.ThreadOf(trigger)); err != nil {
 			return "", err
 		}
 		stashed, left := false, []string(nil)

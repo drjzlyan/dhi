@@ -2,6 +2,7 @@ package clirun
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -165,3 +166,18 @@ func TestCodexVersion(t *testing.T) {
 const codexVersionStub = `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "codex-cli 0.147.0"; exit 0; fi
 exit 1`
+
+// F-198: codex 0.167.0's real file_change lines. The paths are in changes,
+// and one edit is one row.
+func TestCodexFileChangeNamesThePath(t *testing.T) {
+	const line = `{"type":"item.%s","item":{"id":"item_1","type":"file_change","changes":[{"path":"/w/a.txt","kind":"add"},{"path":"/w/b.txt","kind":"update"}],"status":"%s"}}` + "\n"
+	var got []StreamEvent
+	for ev := range codexParseStream(strings.NewReader(fmt.Sprintf(line, "started", "in_progress") +
+		fmt.Sprintf(line, "completed", "completed") + fmt.Sprintf(line, "completed", "failed"))) {
+		got = append(got, ev)
+	}
+	if len(got) != 2 || got[0].Kind != EventCommand || got[0].Detail != "file_change: /w/a.txt, /w/b.txt" ||
+		got[1].Kind != EventError || !strings.Contains(got[1].Detail, "/w/a.txt") {
+		t.Fatalf("events = %+v", got)
+	}
+}

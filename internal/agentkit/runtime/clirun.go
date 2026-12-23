@@ -220,7 +220,7 @@ func (r *Runtime) cliTurn(ctx context.Context, e *entry, trigger bus.Message, tl
 			// F-086: the work moved (a new worktree) — this spawn's cwd
 			// and sandbox are stale; the agent continues in a fresh run.
 			r.saveEpisode(ep)
-			r.continueTurn(ctx, e.m.ID, trigger, rl.get())
+			r.continueTurn(ctx, e.m.ID, trigger, rl.get()+" Commands the last run left running were stopped.")
 			return nil
 		}
 		if run.Status == tasks.RunOK {
@@ -580,6 +580,7 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 	cmd := exec.CommandContext(spawnCtx, wrapped[0], wrapped[1:]...)
 	cmd.Dir = workdir
 	cmd.Env = r.cliEnv(e.cli, e.m.ID, in.mcpConfig)
+	cmd.Cancel = func() error { return killTree(cmd.Process) }
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}

@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -457,7 +458,7 @@ type entry struct {
 	guard   *sandbox.Guard // isolation seam (doctor/diagnostics surface)
 	cli     *clirun.CLI    // host CLI adapter
 	cliPath string         // resolved binary path for the CLI runtime
-	turnMu  sync.Mutex     // one turn at a time per agent
+	turnMu  turnLock       // one turn at a time per agent
 	// primaryMissing names the agent's own CLI when its binary is not
 	// installed and the entry was built on the fallback instead (F-180);
 	// the turn asks and announces before it runs.
@@ -1014,9 +1015,15 @@ func (r *Runtime) Turn(ctx context.Context, agentID string, trigger bus.Message)
 	}
 	lt := r.liveQueue(agentID, trigger)
 	defer r.liveEnd(lt)
+	key := workKey(trigger.Channel, bus.ThreadOf(trigger))
+	ctx, release := r.cancellable(ctx, key)
+	defer release()
 	r.waitStart(trigger.Channel)
-	e.turnMu.Lock()
+	err := e.turnMu.LockContext(ctx)
 	r.waitDone(trigger.Channel)
+	if err != nil {
+		return fmt.Errorf("runtime: %s: stopped while queued: %w", agentID, err)
+	}
 	defer e.turnMu.Unlock()
 
 	// Strict (F-011): malformed standards refuse the turn with the
@@ -1038,11 +1045,8 @@ func (r *Runtime) Turn(ctx context.Context, agentID string, trigger bus.Message)
 
 	// Strict (F-011) and ADR-0020 refusals happen before the run is
 	// in flight, so a refused turn never lights the board indicator.
-	key := workKey(trigger.Channel, bus.ThreadOf(trigger))
 	r.workStart(key)
 	defer r.workDone(key)
-	ctx, release := r.cancellable(ctx, key)
-	defer release()
 	ctx, done := r.liveStart(ctx, lt, live.PhaseWorking)
 	defer done()
 	r.workStart(agentKey(agentID))
@@ -1060,7 +1064,7 @@ func (r *Runtime) Turn(ctx context.Context, agentID string, trigger bus.Message)
 	r.consolidate(agentID)
 	tl := &turnLog{}
 	r.noteCorrection(agentID, trigger, tl)
-	err := r.cliTurn(ctx, e, trigger, tl)
+	err = r.cliTurn(ctx, e, trigger, tl)
 	if err != nil && !errors.Is(err, errAlerted) && ctx.Err() == nil {
 		r.alert(trigger, agentID, "I couldn't finish: "+err.Error())
 	}
@@ -1171,7 +1175,8 @@ func (r *Runtime) teamLookup() standards.TeamLookup {
 
 // stripMention removes this agent's own @token from the trigger text.
 func stripMention(text, id string) string {
-	return strings.TrimSpace(strings.ReplaceAll(text, "@"+id, ""))
+	re := regexp.MustCompile(`(?i)@` + regexp.QuoteMeta(id) + `\b`)
+	return strings.TrimSpace(re.ReplaceAllLiteralString(text, ""))
 }
 
 func sortStrings(s []string) {

@@ -1,6 +1,7 @@
 package sandbox
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -141,5 +142,40 @@ func TestBubblewrapReopenEachSubdir(t *testing.T) {
 	fix := filepath.Join(dhi, "tasks", "fix")
 	if !strings.Contains(args, "--bind "+fix+" "+fix) || strings.Contains(args, "fix.toml") {
 		t.Fatalf("each-subdir reopen:\n%s", args)
+	}
+}
+
+// F-198, live on macOS: a wrapped child can stop what it started, and
+// nothing outside its sandbox.
+func TestSeatbeltSignalsOnlyItsOwn(t *testing.T) {
+	bin, err := exec.LookPath("sandbox-exec")
+	if runtime.GOOS != "darwin" || err != nil {
+		t.Skip("seatbelt is macOS-only")
+	}
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewSeatbelt(bin, []string{root}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := func(script string) error {
+		argv, err := s.Wrap([]string{"/bin/bash", "-c", script})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return exec.Command(argv[0], argv[1:]...).Run()
+	}
+	if err := run("set -m; sleep 30 & kill $!"); err != nil {
+		t.Errorf("could not stop its own command: %v", err)
+	}
+	outside := exec.Command("sleep", "30")
+	if err := outside.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = outside.Process.Kill(); _ = outside.Wait() }()
+	if err := run(fmt.Sprintf("kill %d", outside.Process.Pid)); err == nil {
+		t.Error("a sandboxed child signalled a process outside its sandbox")
 	}
 }

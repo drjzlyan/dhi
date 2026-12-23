@@ -1,0 +1,39 @@
+# F-198 — What a real run with Claude and Codex broke
+
+Status: done (session 75) · tasks, runtime, clirun, sandbox, bus, board · builds on F-013, F-086, F-117
+
+## Problem
+The first full coding task given to the real CLIs, in a demo workspace. Claude finished. Codex found:
+
+1. **An endless loop.** One card was worked on from two threads: the hand-off in `#api` and a message in
+   `#general`. `work_branch` moved the card to the calling thread. The other thread's next run then started in
+   the workspace root, `git_commit` said "not a git repository", and it took the card back. Five full runs in
+   five minutes and no commit, until it was stopped by hand.
+2. **Stop did not work there.** `#general` said "1 queued ^x stop", and `ctrl+x` said "nothing is running here".
+3. **Agents could not stop what they started.** The macOS sandbox had no signal rule, so every `kill` failed,
+   even after an approval. A `go run .` server kept port 8080 after its run ended.
+4. **`@Forge` reached another agent.** Mentions matched lowercase only, so the message went to the default agent.
+5. **Codex's edits had no file name.** Current codex sends `changes: [{path}]`; DHI read `path`, twice per edit.
+
+## Behaviour
+- A card keeps every thread that works on it (`also_thread`). Each one runs in the card's worktree, lights the
+  card, and is stopped when the card is reassigned. A hand-off (`BindThread`) still moves the card.
+- `ctrl+x` also drops a turn that is waiting for a busy agent.
+- A sandboxed command may signal processes in its own sandbox, and no others.
+- When DHI stops a CLI, everything below it is stopped too, whatever its process group.
+  This includes the restart into a worktree; the continuation says so, so the agent can start a server again.
+- Mentions ignore case, and "@sage." at the end of a sentence is `sage`.
+- One codex edit is one row with its paths. A failed edit says so.
+
+## Not covered
+- A server an agent leaves running when its CLI ends by itself is the CLI's to stop.
+- Codex reports tokens only at the end of a run, so a run DHI stops is recorded as 0 tokens.
+- A DHI from before this change reports a card with more than one thread as malformed (strict cards).
+
+## Acceptance
+- [x] Two threads share one card's worktree and neither restarts (`TestTwoThreadsShareOneCardsWorktree`,
+      `TestJoinThreadKeepsTheOthers`)
+- [x] Stop reaches a queued turn (`TestStopReachesAQueuedTurn`)
+- [x] A sandboxed child stops its own command and cannot signal one outside (`TestSeatbeltSignalsOnlyItsOwn`)
+- [x] Stopping a CLI stops a server in another process group (`TestKillTreeReachesOtherProcessGroups`)
+- [x] `TestMentionsIgnoreCaseAndFullStop`, `TestCodexFileChangeNamesThePath`

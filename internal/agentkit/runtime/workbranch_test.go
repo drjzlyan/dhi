@@ -178,3 +178,39 @@ func TestWorkBranchCarriesOnlyThisTurnsChanges(t *testing.T) {
 		t.Fatal("your edit was carried into the agent's branch")
 	}
 }
+
+// F-198 (live, codex): the hand-off in the team channel and your message in
+// #general both work on one card. Each work_branch took the card from the
+// other thread, whose next run then started in the workspace root, could not
+// commit and took it back, without end.
+func TestTwoThreadsShareOneCardsWorktree(t *testing.T) {
+	h := episodeHarness(t)
+	st, err := tasks.Open(h.ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.SetAttach(func(slug, member, _, _ string) (string, error) {
+		return ".dhi/tasks/" + slug + "/" + member, nil
+	}, nil)
+	h.rt.cfg.Tasks = st
+	h.rt.cfg.Provision = func(_ context.Context, slug, member string, _ map[string]string) error {
+		return st.Attach(slug, member, "task/"+slug, "")
+	}
+	a := mustPost(t, h, bus.Message{Channel: "#general", Author: bus.Human, Text: "@scout one"})
+	b := mustPost(t, h, bus.Message{Channel: "#general", Author: bus.Human, Text: "@scout two"})
+	for _, trig := range []bus.Message{a, b} {
+		if _, err := h.rt.workBranchSeam("scout", trig, &relaunch{})(context.Background(), "fix", "Fix", "", false, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, trig := range []bus.Message{a, b} {
+		if got := h.rt.cliWorkdir(trig); !strings.HasSuffix(got, ".dhi/tasks/fix/api") {
+			t.Errorf("thread %d runs in %s", trig.ID, got)
+		}
+		rl := &relaunch{}
+		out, err := h.rt.workBranchSeam("scout", trig, rl)(context.Background(), "fix", "Fix", "", false, nil)
+		if err != nil || !strings.Contains(out, "already works in") || rl.get() != "" {
+			t.Errorf("thread %d would restart: %q %v", trig.ID, out, err)
+		}
+	}
+}

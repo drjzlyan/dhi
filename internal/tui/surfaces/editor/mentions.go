@@ -33,7 +33,7 @@ func (m *Model) expandMentions(text string, agents []string) (out string, chips 
 	seen := map[string]bool{}
 	out = mentionRe.ReplaceAllStringFunc(text, func(tok string) string {
 		name := strings.TrimSuffix(tok[1:], ".")
-		if isAgent[name] {
+		if isAgent[strings.ToLower(name)] {
 			return tok
 		}
 		ref, block, chip, ok := m.mentionContext(name)

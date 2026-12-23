@@ -387,17 +387,20 @@ func (b *Bus) Post(m Message) (Message, error) {
 	return m, nil
 }
 
-// mentionRe finds "@agent" tokens (word-ish slugs).
-var mentionRe = regexp.MustCompile(`(?:^|\s)@([a-z0-9][a-z0-9._-]*)`)
+// mentionRe finds "@agent" tokens (word-ish slugs), in any case: the crew
+// is shown as "Forge", so that is what people type.
+var mentionRe = regexp.MustCompile(`(?i)(?:^|\s)@([a-z0-9][a-z0-9._-]*)`)
 
-// Mentions extracts distinct agent ids mentioned in text, in order.
+// Mentions extracts distinct agent ids mentioned in text, in order. Ids are
+// lowercase, and a full stop after the name ends the sentence, not the name.
 func Mentions(text string) []string {
 	seen := map[string]bool{}
 	var out []string
 	for _, m := range mentionRe.FindAllStringSubmatch(text, -1) {
-		if !seen[m[1]] {
-			seen[m[1]] = true
-			out = append(out, m[1])
+		id := strings.ToLower(strings.TrimRight(m[1], "."))
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
 		}
 	}
 	return out
