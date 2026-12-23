@@ -939,7 +939,7 @@ func (r *Runtime) teamLead(channel string) (team org.Team, lead string, isTeam b
 // unset. A human lead reads the channel themselves, so it stays quiet.
 func (r *Runtime) teamLeadNotice(msg bus.Message) {
 	t, lead, isTeam := r.teamLead(msg.Channel)
-	if !isTeam || lead != "" || t.Lead != "" || len(bus.Mentions(msg.Text)) > 0 {
+	if !isTeam || lead != "" || t.Lead != "" || r.Addressed(msg.Text) {
 		return
 	}
 	_, _ = r.cfg.Bus.Post(bus.Message{
@@ -973,13 +973,17 @@ func (r *Runtime) targets(msg bus.Message) []string {
 	// used to wake no one and say nothing. Human posts only, so an agent's
 	// unmentioned reply never wakes another agent; a post naming someone
 	// else (even a name that is no agent) is not the default agent's.
-	if len(out) == 0 && msg.Author == bus.Human && msg.Channel == GeneralChannel && len(bus.Mentions(msg.Text)) == 0 {
+	if len(out) == 0 && msg.Author == bus.Human && msg.Channel == GeneralChannel && !r.Addressed(msg.Text) {
 		if id := r.DefaultAgent(); id != "" {
 			out = append(out, id)
 		}
 	}
 	return out
 }
+
+// Addressed reports whether text names someone, so a post without a
+// recipient can go to the default agent.
+func (r *Runtime) Addressed(text string) bool { return bus.Addressed(text, r.isAgent) }
 
 // GeneralChannel is the workspace-wide channel.
 const GeneralChannel = "#general"

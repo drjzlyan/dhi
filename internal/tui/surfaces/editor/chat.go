@@ -396,7 +396,7 @@ func (c *chatModel) composerKey(key string, apply func(string)) bool {
 				c.rt.Handle(context.Background(), posted)
 			}
 			c.input, c.note = kit.Input{}, ""
-			if c.channelName() == runtime.GeneralChannel && len(bus.Mentions(text)) == 0 && c.rt != nil {
+			if c.channelName() == runtime.GeneralChannel && c.rt != nil && !c.rt.Addressed(text) {
 				if id := c.rt.DefaultAgent(); id != "" { // F-117: say who picked it up
 					c.note = "@" + id + " is on it · @name asks someone else"
 				}

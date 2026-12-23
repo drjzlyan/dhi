@@ -123,6 +123,13 @@ func TestJoinThreadKeepsTheOthers(t *testing.T) {
 			t.Errorf("%s: threads = %v", name, tk.Threads())
 		}
 	}
+	// Saving the thread form unchanged drops nothing.
+	if err := s.BindThread("a", "#api", 8); err != nil {
+		t.Fatal(err)
+	}
+	if tk, _ := s.Get("a"); len(tk.Threads()) != 2 {
+		t.Errorf("an unchanged thread dropped the others: %v", tk.Threads())
+	}
 	// A hand-off moves the card: the old conversations let go.
 	if err := s.BindThread("a", "dm:bob", 3); err != nil {
 		t.Fatal(err)

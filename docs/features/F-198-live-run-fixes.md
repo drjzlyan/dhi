@@ -20,13 +20,16 @@ The first full coding task given to the real CLIs, in a demo workspace. Claude f
   card, and is stopped when the card is reassigned. A hand-off (`BindThread`) still moves the card.
 - `ctrl+x` also drops a turn that is waiting for a busy agent.
 - A sandboxed command may signal processes in its own sandbox, and no others.
-- When DHI stops a CLI, everything below it is stopped too, whatever its process group.
-  This includes the restart into a worktree; the continuation says so, so the agent can start a server again.
-- Mentions ignore case, and "@sage." at the end of a sentence is `sage`.
+- When DHI stops a CLI, the processes still below it are stopped too, whatever their process group. A
+  continuation tells the agent to check a command it had left running.
+- Mentions ignore case, and "@sage." at the end of a sentence is `sage`. An @word that is no agent and not
+  lowercase (`@Override`) still leaves the post to the default agent.
 - One codex edit is one row with its paths. A failed edit says so.
 
 ## Not covered
-- A server an agent leaves running when its CLI ends by itself is the CLI's to stop.
+- A server whose starting shell has exited (`cmd & echo $!`), or whose CLI ended by itself, can outlive the run.
+- A codex turn whose model connection probably died while the Mac slept sat idle until `ctrl+x`. Cause not confirmed.
+- Two threads in different channels are covered by tests; the live rerun used three threads in `#general`.
 - Codex reports tokens only at the end of a run, so a run DHI stops is recorded as 0 tokens.
 - A DHI from before this change reports a card with more than one thread as malformed (strict cards).
 - `codex exec` writes `trust_level = "trusted"` for each new folder into the user's `~/.codex/config.toml`, so
@@ -38,6 +41,7 @@ The first full coding task given to the real CLIs, in a demo workspace. Claude f
 - [x] Two threads share one card's worktree and neither restarts (`TestTwoThreadsShareOneCardsWorktree`,
       `TestJoinThreadKeepsTheOthers`)
 - [x] Stop reaches a queued turn (`TestStopReachesAQueuedTurn`)
+- [x] `@Override` still reaches the default agent (`TestTargetsWithMentionLookalikes`)
 - [x] A sandboxed child stops its own command and cannot signal one outside (`TestSeatbeltSignalsOnlyItsOwn`)
 - [x] Stopping a CLI stops a server in another process group (`TestKillTreeReachesOtherProcessGroups`)
 - [x] `TestMentionsIgnoreCaseAndFullStop`, `TestCodexFileChangeNamesThePath`

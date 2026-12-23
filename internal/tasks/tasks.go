@@ -758,7 +758,9 @@ func (s *Store) BindThread(slug, channel string, threadID int64) error {
 		return fmt.Errorf("tasks: bad thread channel %q", channel)
 	}
 	return s.mutate(slug, func(t *Task) {
-		t.ThreadChannel, t.ThreadID, t.AlsoThreads = channel, threadID, nil
+		if t.ThreadChannel != channel || t.ThreadID != threadID {
+			t.ThreadChannel, t.ThreadID, t.AlsoThreads = channel, threadID, nil
+		}
 	})
 }
 

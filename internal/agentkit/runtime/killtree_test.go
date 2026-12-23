@@ -86,3 +86,16 @@ func TestStripMentionIgnoresCase(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+// An @word that is no agent's name and not lowercase (an annotation, a
+// file) does not take the post away from the default agent.
+func TestTargetsWithMentionLookalikes(t *testing.T) {
+	h := episodeHarness(t)
+	for text, want := range map[string]int{
+		"hello": 1, "why does @Override fail?": 1, "see @README.md": 1, "@Scout hi": 1, "@nobody hi": 0,
+	} {
+		if got := h.rt.targets(bus.Message{Channel: "#general", Author: bus.Human, Text: text}); len(got) != want {
+			t.Errorf("%q reaches %v", text, got)
+		}
+	}
+}

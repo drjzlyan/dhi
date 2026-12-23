@@ -406,6 +406,19 @@ func Mentions(text string) []string {
 	return out
 }
 
+// Addressed reports whether text names someone: a known id in any case, or
+// a lowercase @name even when nobody has it (a typo is not the default
+// agent's). "@Override" and "@README.md" are neither.
+func Addressed(text string, known func(id string) bool) bool {
+	for _, m := range mentionRe.FindAllStringSubmatch(text, -1) {
+		name := strings.TrimRight(m[1], ".")
+		if id := strings.ToLower(name); id == name || known(id) {
+			return true
+		}
+	}
+	return false
+}
+
 // ThreadOf returns the thread root id for m (its own id at top level).
 func ThreadOf(m Message) int64 {
 	if m.Thread != 0 {
