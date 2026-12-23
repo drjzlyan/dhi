@@ -30,7 +30,7 @@ func TestClaudeBuildArgsGolden(t *testing.T) {
 		"--verbose",
 		"--permission-mode", "bypassPermissions",
 		"--max-turns", "50",
-		"--append-system-prompt", "sys",
+		"--append-system-prompt", "sys", "--strict-mcp-config",
 		"--model", "claude-sonnet-4-5",
 		"--add-dir", "/w",
 	}

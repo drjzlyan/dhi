@@ -33,6 +33,7 @@ echo '{"type":"result","subtype":"success","is_error":true,"result":"Claude AI u
 exit 1
 `
 	foCodexOKStub = `#!/bin/sh
+if [ "$1" = mcp ]; then echo '[]'; exit 0; fi
 echo "$@" > "$(dirname "$0")/args"
 echo '{"type":"thread.started","thread_id":"t-1"}'
 echo '{"type":"item.completed","item":{"type":"agent_message","id":"m1","text":"Done on the fallback."}}'

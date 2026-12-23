@@ -21,8 +21,8 @@ MCP servers can mark a tool `readOnlyHint`. That is the server's own claim, so D
 for it.
 
 Known gaps, older than this change:
-- The gate covers servers connected through DHI. Claude runs with only those (`--strict-mcp-config`); codex
-  also reads the user's own `CODEX_HOME` config, and servers set up there do not pass through DHI.
+- The gate covers servers connected through DHI. Claude (`--strict-mcp-config`) and codex (F-197) run with
+  only those, and they are the only CLIs with read-only turns.
 - Plugin hooks (F-179) do not run in read-only turns, so a plugin's block on an MCP tool does not apply
   there. The approval card does.
 

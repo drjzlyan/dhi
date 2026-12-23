@@ -1,0 +1,75 @@
+package runtime
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/drjzlyan/dhi/internal/agentkit/bus"
+	"github.com/drjzlyan/dhi/internal/tasks"
+)
+
+// ownMCPStub lists servers from list.json (a missing file fails) and keeps
+// the argv of the run itself.
+const ownMCPStub = `#!/bin/sh
+d="$(dirname "$0")"
+if [ "$1" = mcp ]; then echo "$@" > "$d/list-args"; pwd > "$d/list-dir"; echo "$HTTP_PROXY $https_proxy $ALL_PROXY [$NO_PROXY]" > "$d/list-net"; cat "$d/list.json" || { echo "config.toml is broken" >&2; exit 1; }; exit 0; fi
+printf '%s\n' "$@" > "$d/args"
+echo '{"type":"thread.started","thread_id":"t-1"}'
+echo '{"type":"item.completed","item":{"type":"agent_message","id":"m1","text":"done"}}'
+echo '{"type":"turn.completed","usage":{"input_tokens":4,"output_tokens":2}}'
+`
+
+// F-197: every codex run, with or without DHI's tools, switches off the
+// servers codex lists; a list DHI cannot read stops the run.
+func TestCodexRunsWithoutItsOwnMCPServers(t *testing.T) {
+	h := newHarnessMulti(t, strings.Replace(baseDoc(), "claude", "codex", 1), map[string]string{"codex": ownMCPStub})
+	e := h.rt.agents["scout"]
+	file := func(n string) string { return filepath.Join(h.binDir, n) }
+	spawn := func(in spawnInput) (string, tasks.Run) {
+		t.Helper()
+		_ = os.Remove(file("args"))
+		in.prompt, in.workdir, in.quiet = "hi", filepath.Join(h.ws.Root, "api"), true
+		run, _ := h.rt.cliSpawnOnce(context.Background(), e, bus.Message{Channel: "#general"}, in)
+		b, _ := os.ReadFile(file("args"))
+		return string(b), run
+	}
+	if err := os.WriteFile(file("list.json"), []byte(`[{"name":"node_repl","transport":{"type":"stdio"}}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, in := range map[string]spawnInput{
+		"one-shot": {}, "read-only": {readOnly: true}, "resumed": {resume: "t-0"}, "with DHI's tools": {mcpEndpoint: "http://127.0.0.1:9/mcp"},
+	} {
+		args, run := spawn(in)
+		if run.Status != tasks.RunOK || !strings.Contains(args, `mcp_servers={"node_repl"={enabled=false,command="false"}}`) {
+			t.Errorf("%s: %s %s\n%s", name, run.Status, run.Error, args)
+		}
+	}
+	dir, _ := os.ReadFile(file("list-dir"))
+	if !strings.HasSuffix(strings.TrimSpace(string(dir)), "/api") {
+		t.Errorf("listed in %s, not the run's folder", dir)
+	}
+	if net, _ := os.ReadFile(file("list-net")); strings.TrimSpace(string(net)) != "http://127.0.0.1:1 http://127.0.0.1:1 http://127.0.0.1:1 []" {
+		t.Errorf("the listing can reach a repo's servers: %s", net)
+	}
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	if run, _ := h.rt.cliSpawnOnce(stopped, e, bus.Message{Channel: "#general"}, spawnInput{prompt: "hi", workdir: h.ws.Root}); strings.Contains(run.Error, "MCP") {
+		t.Errorf("a stopped turn blames the list: %s", run.Error)
+	}
+	for name, body := range map[string]string{"unreadable": "oops", "a new transport": `[{"name":"x","transport":{"type":"pigeon"}}]`, "failed": ""} {
+		_ = os.Remove(file("list.json"))
+		if body != "" {
+			_ = os.WriteFile(file("list.json"), []byte(body), 0o600)
+		}
+		args, run := spawn(spawnInput{})
+		if args != "" || run.Status != tasks.RunError || !strings.Contains(run.Error, "skip DHI's approvals") {
+			t.Errorf("%s: started %q, %s %s", name, args, run.Status, run.Error)
+		}
+		if name == "failed" && !strings.Contains(run.Error, "config.toml is broken") {
+			t.Errorf("the reason is lost: %s", run.Error)
+		}
+	}
+}

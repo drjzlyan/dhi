@@ -522,14 +522,6 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 		defer cleanup()
 		in.mcpGeminiDir = dir
 	}
-	argv := append([]string{e.cliPath}, e.cli.BuildArgs(clirun.RunInput{
-		Prompt: prompt, System: system,
-		Model: model, Workdir: workdir, Stdin: stdin,
-		Resume: in.resume, MaxTurns: in.maxTurns,
-		MCPConfig: in.mcpConfig, MCPURL: in.mcpEndpoint, MCPGeminiDir: in.mcpGeminiDir,
-		HooksConfig: in.hooksConfig,
-		DenyWeb:     denyWeb, ReadOnly: in.readOnly, Images: imagesFor(e.cli, images),
-	})...)
 	sbx := r.spawnSandbox(e)
 	if len(images) > 0 {
 		if re, ok := sbx.(sandbox.ReadOnlyExtender); ok {
@@ -544,6 +536,28 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 		r.notice(trigger, e.m.ID, msg)
 		return run, nil
 	}
+	ownMCPOff, err := r.ownMCPOff(ctx, e, trigger, workdir)
+	if err != nil && ctx.Err() != nil { // stopped or timed out: not the list's fault
+		run.Status = tasks.RunError
+		run.Error = ctx.Err().Error()
+		return run, nil
+	}
+	if err != nil {
+		run.Status = tasks.RunError
+		run.Error = fmt.Sprintf("%s: cannot switch off the MCP servers from its own config (%v); not starting, because their tools would skip DHI's approvals", e.cli.Name, err)
+		if !in.quiet {
+			r.notice(trigger, e.m.ID, run.Error)
+		}
+		return run, nil
+	}
+	argv := append([]string{e.cliPath}, e.cli.BuildArgs(clirun.RunInput{
+		Prompt: prompt, System: system,
+		Model: model, Workdir: workdir, Stdin: stdin,
+		Resume: in.resume, MaxTurns: in.maxTurns,
+		MCPConfig: in.mcpConfig, MCPURL: in.mcpEndpoint, MCPGeminiDir: in.mcpGeminiDir,
+		HooksConfig: in.hooksConfig, OwnMCPOff: ownMCPOff,
+		DenyWeb: denyWeb, ReadOnly: in.readOnly, Images: imagesFor(e.cli, images),
+	})...)
 	wrapped, err := sbx.Wrap(argv)
 	if errors.Is(err, sandbox.ErrHelperMissing) {
 		// The IDE never blocks on it (ADR-0044): the turn waits here until

@@ -89,6 +89,9 @@ var Codex = &CLI{
 		if !in.ReadOnly {
 			args = append(args, "--dangerously-bypass-approvals-and-sandbox")
 		}
+		// The user's own servers go off first (F-197): the table would
+		// wipe DHI's entry if it came after it.
+		args = append(args, codexOwnMCPArgs(in.OwnMCPOff)...)
 		// IDE tools (F-028): register DHI's loopback endpoint inline via
 		// `-c mcp_servers.dhi.url=...` (no config file needed).
 		args = append(args, CodexMCPArgs(in.MCPConfig, in.MCPURL)...)
@@ -142,6 +145,8 @@ var Codex = &CLI{
 	// tool call through the loopback server).
 	MCPOK:         true,
 	MCPConfigArgs: CodexMCPArgs,
+	ListOwnMCP:    codexListOwnMCP,
+	OwnMCPOff:     codexOwnMCPOff,
 }
 
 // CodexMCPArgs builds the inline `-c` override registering DHI's
@@ -153,7 +158,9 @@ func CodexMCPArgs(_, endpoint string) []string {
 	// tool_timeout_sec: DHI's tools may wait on the human (an approval, a
 	// masked secret); codex's 60s default gives up while the card is
 	// still open (the claude counterpart is WaitEnv).
-	return []string{"-c", fmt.Sprintf("mcp_servers.dhi.url=%q", endpoint),
+	// enabled: a server of the user's or a repo's with this name was just
+	// switched off (F-197), and the entries merge.
+	return []string{"-c", fmt.Sprintf("mcp_servers.dhi.url=%q", endpoint), "-c", "mcp_servers.dhi.enabled=true",
 		"-c", "mcp_servers.dhi.tool_timeout_sec=3600.0"}
 }
 

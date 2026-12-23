@@ -103,6 +103,10 @@ type RunInput struct {
 	// MCPURL is the loopback endpoint the per-turn config file carries;
 	// argv-delivered adapters (codex) reference it directly.
 	MCPURL string
+	// OwnMCPOff switches off the MCP servers the CLI would load by itself
+	// (F-197), as CLI.OwnMCPOff rendered it. Only adapters with
+	// ListOwnMCP read it.
+	OwnMCPOff string
 	// MCPGeminiDir is the per-turn config directory for adapters that
 	// take it on argv (antigravity: --gemini_dir); "" = none.
 	MCPGeminiDir string
@@ -243,6 +247,12 @@ type CLI struct {
 	// adapters over a per-turn loopback endpoint. Adapters without it
 	// serve DHI's tools over the per-turn loopback endpoint.
 	MCPOK bool
+	// ListOwnMCP and OwnMCPOff keep a run to DHI's servers on a CLI with no
+	// flag for it (F-197, codex): the argv that lists the servers a run in
+	// workdir would load, and the RunInput.OwnMCPOff that disables them.
+	// The runtime refuses the run when either fails.
+	ListOwnMCP func(workdir string) []string
+	OwnMCPOff  func(list []byte) (string, error)
 	// MCPConfigFile renders the temp config file body that registers
 	// DHI's loopback endpoint in the adapter's own format. Optional:
 	// argv-delivered adapters (codex) need no file.
