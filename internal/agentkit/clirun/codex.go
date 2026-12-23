@@ -92,6 +92,7 @@ var Codex = &CLI{
 		// The user's own servers go off first (F-197): the table would
 		// wipe DHI's entry if it came after it.
 		args = append(args, codexOwnMCPArgs(in.OwnMCPOff)...)
+		args = append(args, codexTrustArgs(in.Workdir)...)
 		// IDE tools (F-028): register DHI's loopback endpoint inline via
 		// `-c mcp_servers.dhi.url=...` (no config file needed).
 		args = append(args, CodexMCPArgs(in.MCPConfig, in.MCPURL)...)

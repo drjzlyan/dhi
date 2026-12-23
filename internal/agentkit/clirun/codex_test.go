@@ -21,6 +21,7 @@ const codexFixture = `{"type":"thread.started","timestamp":1788934000000,"thread
 
 func TestCodexBuildArgs(t *testing.T) {
 	c := Codex
+	t.Setenv("CODEX_HOME", t.TempDir()) // no trust decision of the user's
 	in := RunInput{Prompt: "fix the bug", System: "sys", Model: "gpt-5", Workdir: "/ws/member"}
 	got := c.BuildArgs(in)
 	// M14 P1: codex has no verified system flag, so the system block
@@ -30,7 +31,7 @@ func TestCodexBuildArgs(t *testing.T) {
 		"-m", "gpt-5",
 		"--sandbox", "danger-full-access",
 		"--dangerously-bypass-approvals-and-sandbox",
-		"-c", "features.apps=false", "-c", "features.skill_mcp_dependency_install=false",
+		"-c", "features.apps=false", "-c", "features.skill_mcp_dependency_install=false", "-c", `projects={"/ws/member"={trust_level="trusted"}}`,
 		"<dhi-system>\nsys\n</dhi-system>\n\nfix the bug",
 	}
 	if len(got) != len(want) {

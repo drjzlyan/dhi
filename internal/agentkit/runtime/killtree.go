@@ -11,7 +11,7 @@ import (
 // command in its own process group, so killing the CLI alone leaves a dev
 // server holding its port. Children are found by parent id before the
 // kill; afterwards they belong to init. A command whose own shell already
-// exited belongs to init too and is missed.
+// exited belongs to init too; leftovers finds those.
 func killTree(p *os.Process) error {
 	below := descendants(p.Pid)
 	err := p.Kill()

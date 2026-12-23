@@ -183,7 +183,12 @@ func TestCodexOffersOnlyDHIsServers(t *testing.T) {
 				t.Errorf("%s: listing contacted the servers %d times", dir, n)
 			}
 		}
+		t.Setenv("CODEX_HOME", home)
+		before, _ := os.ReadFile(home + "/config.toml")
 		out := do(dir, bin, Codex.BuildArgs(in)...)
+		if after, _ := os.ReadFile(home + "/config.toml"); !bytes.Equal(before, after) { // F-199
+			t.Errorf("%s: the run changed the user's codex config:\n%s", dir, after)
+		}
 		mu.Lock()
 		defer mu.Unlock()
 		var got []string

@@ -1,0 +1,81 @@
+//go:build darwin
+
+package runtime
+
+import (
+	"os"
+	"os/exec"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/drjzlyan/dhi/internal/agentkit/bus"
+)
+
+// startDetached leaves a process behind whose shell has exited. It is a
+// built binary: macOS hides the environment of its own programs.
+func startDetached(t *testing.T, mark string) {
+	t.Helper()
+	bin := t.TempDir() + "/devserver"
+	src := t.TempDir() + "/main.go"
+	if err := os.WriteFile(src, []byte("package main\nimport \"time\"\nfunc main() { time.Sleep(time.Minute) }\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("go", "build", "-o", bin, src).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	cmd := exec.Command("bash", "-c", "set -m; "+bin+" >/dev/null 2>&1 &")
+	cmd.Env = append(cmd.Environ(), mark)
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stopLeftovers(leftovers(mark)) })
+}
+
+func TestLeftoversFindsAndStopsADetachedProcess(t *testing.T) {
+	mark := runMark("run-a")
+	startDetached(t, mark)
+	ls := leftovers(mark)
+	if len(ls) != 1 || ls[0].name != "devserver" {
+		t.Fatalf("found %+v", ls)
+	}
+	if other := leftovers(runMark("run-a")); len(other) != 0 {
+		t.Fatalf("another run's process was claimed: %+v", other)
+	}
+	stopLeftovers(ls)
+	for i := 0; i < 100; i++ {
+		if len(leftovers(mark)) == 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("still running")
+}
+
+// The CLI ended by itself: a server it left may be wanted, so the thread
+// says what runs and how to stop it.
+func TestLeftoversAreNamedInTheThread(t *testing.T) {
+	h := episodeHarness(t)
+	trig := mustPost(t, h, bus.Message{Channel: "#general", Author: bus.Human, Text: "@scout hi"})
+	defer func(d time.Duration) { leftoverSettle = d }(leftoverSettle)
+	leftoverSettle = 10 * time.Millisecond
+	mark := runMark("run-b")
+	startDetached(t, mark)
+	h.rt.reportLeftovers(trig, "scout", mark, false)
+	h.rt.WaitBackground()
+	var said string
+	for _, m := range h.bus.All("#general") {
+		if strings.Contains(m.Text, "still running") {
+			said = m.Text
+		}
+	}
+	if !strings.Contains(said, "devserver") || !strings.Contains(said, "kill ") {
+		t.Fatalf("notice = %q", said)
+	}
+	h.rt.reportLeftovers(trig, "scout", mark, true)
+	h.rt.WaitBackground()
+	time.Sleep(100 * time.Millisecond)
+	if ls := leftovers(mark); len(ls) != 0 {
+		t.Fatalf("a quiet run left %+v", ls)
+	}
+}
