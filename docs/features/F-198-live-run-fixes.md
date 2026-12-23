@@ -32,10 +32,7 @@ The first full coding task given to the real CLIs, in a demo workspace. Claude f
 - Two threads in different channels are covered by tests; the live rerun used three threads in `#general`.
 - Codex reports tokens only at the end of a run, so a run DHI stops is recorded as 0 tokens.
 - A DHI from before this change reports a card with more than one thread as malformed (strict cards).
-- `codex exec` writes `trust_level = "trusted"` for each new folder into the user's `~/.codex/config.toml`, so
-  every repo DHI runs codex in stays trusted for the user's own codex too. A per-run `-c projects={…}` stops
-  the write (checked on 0.167.0), but it would also overrule a folder the user marked untrusted, and a worktree
-  is recorded under its main repo. Open.
+- Folder trust saved by codex, and detached servers: F-199.
 
 ## Acceptance
 - [x] Two threads share one card's worktree and neither restarts (`TestTwoThreadsShareOneCardsWorktree`,

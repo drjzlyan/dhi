@@ -579,8 +579,13 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 	var stalled atomic.Bool
 	cmd := exec.CommandContext(spawnCtx, wrapped[0], wrapped[1:]...)
 	cmd.Dir = workdir
-	cmd.Env = r.cliEnv(e.cli, e.m.ID, in.mcpConfig)
-	cmd.Cancel = func() error { return killTree(cmd.Process) }
+	mark := runMark(run.ID)
+	cmd.Env = setEnv(r.cliEnv(e.cli, e.m.ID, in.mcpConfig), mark)
+	cmd.Cancel = func() error {
+		err := killTree(cmd.Process)
+		stopLeftovers(leftovers(mark))
+		return err
+	}
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
@@ -705,6 +710,9 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 	waitErr := cmd.Wait()
 	run.Finished = time.Now().UTC()
 	run.Exit = exitCode(waitErr)
+	if spawnCtx.Err() == nil { // the CLI ended by itself
+		r.reportLeftovers(trigger, e.m.ID, mark, in.quiet)
+	}
 
 	switch {
 	case relaunched:
