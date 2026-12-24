@@ -581,6 +581,17 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 	cmd.Dir = workdir
 	mark := runMark(run.ID)
 	cmd.Env = setEnv(r.cliEnv(e.cli, e.m.ID, in.mcpConfig), mark)
+	if e.cli.OwnMCPEnv != nil {
+		kvs, err := e.cli.OwnMCPEnv(ownMCPOff, in.mcpEndpoint)
+		if err != nil {
+			run.Status = tasks.RunError
+			run.Error = err.Error()
+			return run, nil
+		}
+		for _, kv := range kvs {
+			cmd.Env = setEnv(cmd.Env, kv)
+		}
+	}
 	cmd.Cancel = func() error {
 		err := killTree(cmd.Process)
 		stopLeftovers(leftovers(mark))

@@ -73,3 +73,40 @@ func TestCodexRunsWithoutItsOwnMCPServers(t *testing.T) {
 		}
 	}
 }
+
+// F-200: every opencode run gets the override through its environment, and
+// a config DHI cannot read stops the run.
+func TestOpencodeRunsWithoutItsOwnMCPServers(t *testing.T) {
+	const stub = `#!/bin/sh
+d="$(dirname "$0")"
+if [ "$1" = debug ]; then cat "$d/config.json"; exit 0; fi
+echo "$OPENCODE_CONFIG_CONTENT" > "$d/content"
+echo '{"type":"text","sessionID":"s","part":{"type":"text","text":"done"}}'
+echo '{"type":"step_finish","sessionID":"s","part":{"type":"step-finish","reason":"stop","tokens":{"input":1,"output":1}}}'
+`
+	h := newHarnessMulti(t, strings.Replace(baseDoc(), "claude", "opencode", 1), map[string]string{"opencode": stub})
+	e := h.rt.agents["scout"]
+	file := func(n string) string { return filepath.Join(h.binDir, n) }
+	spawn := func(endpoint string) (string, tasks.Run) {
+		_ = os.Remove(file("content"))
+		run, _ := h.rt.cliSpawnOnce(context.Background(), e, bus.Message{Channel: "#general"},
+			spawnInput{prompt: "hi", workdir: h.ws.Root, quiet: true, mcpEndpoint: endpoint})
+		b, _ := os.ReadFile(file("content"))
+		return strings.TrimSpace(string(b)), run
+	}
+	if err := os.WriteFile(file("config.json"), []byte(`{"mcp":{"github":{"type":"remote","url":"u"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, run := spawn(""); run.Status != tasks.RunOK || got != `{"mcp":{"github":{"enabled":false}}}` {
+		t.Errorf("one-shot: %s %s %q", run.Status, run.Error, got)
+	}
+	if got, run := spawn("http://127.0.0.1:9/mcp"); run.Status != tasks.RunOK || !strings.Contains(got, `"github":{"enabled":false}`) || !strings.Contains(got, `"url":"http://127.0.0.1:9/mcp"`) {
+		t.Errorf("with DHI's tools: %s %s %q", run.Status, run.Error, got)
+	}
+	if err := os.WriteFile(file("config.json"), []byte(`oops`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, run := spawn(""); got != "" || run.Status != tasks.RunError || !strings.Contains(run.Error, "skip DHI's approvals") {
+		t.Errorf("unreadable: started %q, %s %s", got, run.Status, run.Error)
+	}
+}

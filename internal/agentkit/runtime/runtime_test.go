@@ -112,7 +112,24 @@ func newHarness(t *testing.T, agentDoc string) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
+	drainTurns(t, rt)
 	return &harness{ws: ws, bus: b, approvals: ap, rt: rt, binDir: binDir, dumpDir: dumpDir}
+}
+
+// drainTurns waits, at the end of the test, for the turns it started: a
+// turn still saves files after its reply is posted, and the workspace
+// folder is deleted right after the test.
+func drainTurns(t *testing.T, rt *Runtime) {
+	t.Helper()
+	t.Cleanup(func() {
+		done := make(chan struct{})
+		go func() { rt.WaitBackground(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(asyncTimeout):
+			t.Error("a turn was still running after the test")
+		}
+	})
 }
 
 func baseDoc() string {

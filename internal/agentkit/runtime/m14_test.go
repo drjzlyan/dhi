@@ -70,6 +70,7 @@ func newHarnessMulti(t *testing.T, agentDoc string, scripts map[string]string) *
 	if err != nil {
 		t.Fatal(err)
 	}
+	drainTurns(t, rt)
 	return &harness{ws: ws, bus: b, rt: rt, binDir: binDir, dumpDir: dumpDir}
 }
 
