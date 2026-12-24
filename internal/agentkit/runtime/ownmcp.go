@@ -9,11 +9,10 @@ import (
 	"time"
 
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
-	"github.com/drjzlyan/dhi/internal/agentkit/clirun"
 	"github.com/drjzlyan/dhi/internal/sandbox"
 )
 
-// ownMCPTimeout bounds the listing, which takes about 25 ms.
+// ownMCPTimeout bounds the listing: about 25 ms on codex, 0.8 s on opencode.
 const ownMCPTimeout = 20 * time.Second
 
 // ownMCPOff asks the CLI which MCP servers it would load by itself and
@@ -37,7 +36,7 @@ func (r *Runtime) ownMCPOff(ctx context.Context, e *entry, trigger bus.Message, 
 	cmd := exec.CommandContext(ctx, wrapped[0], wrapped[1:]...)
 	cmd.Dir = workdir
 	cmd.Env = r.cliEnv(e.cli, e.m.ID, "")
-	for _, kv := range clirun.NoNetworkEnv {
+	for _, kv := range e.cli.ListOwnMCPEnv {
 		cmd.Env = setEnv(cmd.Env, kv)
 	}
 	cmd.WaitDelay = time.Second

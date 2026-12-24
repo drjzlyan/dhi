@@ -253,6 +253,11 @@ type CLI struct {
 	// The runtime refuses the run when either fails.
 	ListOwnMCP func(workdir string) []string
 	OwnMCPOff  func(list []byte) (string, error)
+	// ListOwnMCPEnv is added to the listing's environment only.
+	ListOwnMCPEnv []string
+	// OwnMCPEnv delivers what OwnMCPOff rendered through the environment,
+	// with DHI's endpoint ("" = none), on a CLI that takes no flag for it.
+	OwnMCPEnv func(off, endpoint string) ([]string, error)
 	// MCPConfigFile renders the temp config file body that registers
 	// DHI's loopback endpoint in the adapter's own format. Optional:
 	// argv-delivered adapters (codex) need no file.

@@ -148,6 +148,7 @@ var Codex = &CLI{
 	MCPConfigArgs: CodexMCPArgs,
 	ListOwnMCP:    codexListOwnMCP,
 	OwnMCPOff:     codexOwnMCPOff,
+	ListOwnMCPEnv: NoNetworkEnv,
 }
 
 // CodexMCPArgs builds the inline `-c` override registering DHI's
