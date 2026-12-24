@@ -119,6 +119,20 @@ func ForUser(old, st State) State {
 	return st
 }
 
+// SaveWorkspaceState writes a run's progress to the workspace file at path.
+// The wizard does not carry the git identity kept there (Scoped leaves it
+// out), so the one on file stays. A file it cannot read is not overwritten.
+func SaveWorkspaceState(path string, st State) error {
+	old, err := LoadState(path)
+	if err != nil {
+		return err
+	}
+	if st.LocalIdentity == nil {
+		st.LocalIdentity = old.LocalIdentity
+	}
+	return SaveState(path, st)
+}
+
 // LoadState reads a state file; a missing file is the zero State.
 func LoadState(path string) (State, error) {
 	var s State

@@ -17,6 +17,7 @@ without DHI's tools also kept copilot's built-in GitHub server.
 ## Also fixed
 - The setup wizard saved one workspace's steps over the user's `setup.json` and dropped the workspace steps
   already there. It now changes only your own steps in that file, and does not overwrite one it cannot read.
+- Finishing or resetting setup erased the git identity kept for one workspace (F-112). It stays now.
 - `TestLiveCopilotMCP` (opt-in, costs tokens) no longer panics on a config file copilot stopped using. It has
   not been run since.
 
@@ -29,3 +30,4 @@ without DHI's tools also kept copilot's built-in GitHub server.
 - [x] A run without DHI's tools is offered no server at all
 - [x] A failed listing stops the run (`TestCopilotRunsWithoutItsOwnMCPServers`)
 - [x] Saving setup keeps the user file's other entries (`TestForUserKeepsWhatTheRunDoesNotOwn`)
+- [x] Saving setup keeps the workspace's git identity (`TestSavingProgressKeepsTheWorkspaceIdentity`)
