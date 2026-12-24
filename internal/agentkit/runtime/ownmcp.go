@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"time"
 
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
@@ -26,7 +28,7 @@ func (r *Runtime) ownMCPOff(ctx context.Context, e *entry, trigger bus.Message, 
 	argv := append([]string{e.cliPath}, e.cli.ListOwnMCP(workdir)...)
 	wrapped, err := r.spawnSandbox(e).Wrap(argv)
 	if errors.Is(err, sandbox.ErrHelperMissing) {
-		wrapped, err = r.waitForHelper(ctx, e, trigger, argv)
+		wrapped, err = r.waitForHelper(ctx, e, trigger, argv, nil)
 	}
 	if err != nil {
 		return "", err
@@ -50,4 +52,32 @@ func (r *Runtime) ownMCPOff(ctx context.Context, e *entry, trigger bus.Message, 
 		return "", fmt.Errorf("listing them: %w %s", err, stderr.lastLine())
 	}
 	return e.cli.OwnMCPOff(bytes.TrimSpace(out))
+}
+
+// prepareRun makes the folder a CLI with PrepareRun wants for one run. It
+// sits in DHI's cache folder, not in the workspace: cursor-agent leaves a
+// path over 83 characters for /tmp/.cursor, which the sandbox denies. The
+// run's sandbox gets it as an extra root. drop removes it.
+func (r *Runtime) prepareRun(e *entry, workdir, endpoint string) (dir string, env []string, drop func(), err error) {
+	drop = func() {}
+	if e.cli.PrepareRun == nil {
+		return "", nil, drop, nil
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return "", nil, drop, err
+	}
+	base := filepath.Join(cache, "dhi", "run")
+	if err := os.MkdirAll(base, 0o700); err != nil {
+		return "", nil, drop, err
+	}
+	if dir, err = os.MkdirTemp(base, ""); err != nil {
+		return "", nil, drop, err
+	}
+	drop = func() { _ = os.RemoveAll(dir) }
+	if env, err = e.cli.PrepareRun(dir, workdir, endpoint); err != nil {
+		drop()
+		return "", nil, func() {}, err
+	}
+	return dir, env, drop, nil
 }

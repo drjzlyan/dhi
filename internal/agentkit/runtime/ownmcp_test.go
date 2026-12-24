@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
+	"github.com/drjzlyan/dhi/internal/agentkit/memory"
 	"github.com/drjzlyan/dhi/internal/tasks"
 )
 
@@ -135,5 +136,59 @@ echo "$@" > "$d/argv"
 	}
 	if got, _ := spawn(); !strings.Contains(got, "--disable-mcp-server=github") || strings.Contains(got, "--disable-mcp-server=dhi") {
 		t.Errorf("argv = %q", got)
+	}
+}
+
+// F-202: DHI used to write its config over a repo's .cursor/mcp.json and
+// delete it after the turn. The run now gets its own folder instead.
+func TestCursorRunLeavesTheReposMCPFileAlone(t *testing.T) {
+	const stub = `#!/bin/sh
+d="$(dirname "$0")"
+echo "$@" > "$d/argv"
+echo "$CURSOR_DATA_DIR" > "$d/data"
+ls "$CURSOR_DATA_DIR/projects" > "$d/projects"
+echo '{"type":"result","subtype":"success","is_error":false,"result":"done","session_id":"s"}'
+`
+	h := newHarnessMulti(t, docTools("cursor-agent", `"memory_append"`), map[string]string{"cursor-agent": stub})
+	h.rt.cfg.Memory = memory.Open(h.ws)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", "")
+	file := filepath.Join(h.ws.Root, ".cursor", "mcp.json")
+	const own = `{"mcpServers":{"mine":{"url":"u"}}}`
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(own), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	replies, cancel := h.bus.Subscribe("#general")
+	defer cancel()
+	h.rt.Handle(context.Background(), mustPost(t, h, bus.Message{Channel: "#general", Author: bus.Human, Text: "@scout hi"}))
+	waitReply(t, replies)
+	h.rt.WaitBackground()
+	if b, _ := os.ReadFile(file); string(b) != own {
+		t.Errorf("the repo's file is now %q", b)
+	}
+	read := func(n string) string {
+		b, _ := os.ReadFile(filepath.Join(h.binDir, n))
+		return strings.TrimSpace(string(b))
+	}
+	data := read("data")
+	if !strings.HasPrefix(data, home) || strings.HasPrefix(data, h.ws.Root) || read("projects") == "" || !strings.Contains(read("argv"), "--plugin-dir") {
+		t.Errorf("data = %q, projects = %q, argv = %q", data, read("projects"), read("argv"))
+	}
+	if _, err := os.Stat(data); !os.IsNotExist(err) {
+		t.Errorf("the run's folder stayed: %v", err)
+	}
+
+	// A user file DHI cannot read stops the run.
+	_ = os.MkdirAll(filepath.Join(home, ".cursor"), 0o755)
+	_ = os.WriteFile(filepath.Join(home, ".cursor", "mcp.json"), []byte("oops"), 0o600)
+	_ = os.Remove(filepath.Join(h.binDir, "argv"))
+	run, _ := h.rt.cliSpawnOnce(context.Background(), h.rt.agents["scout"], bus.Message{Channel: "#general"},
+		spawnInput{prompt: "hi", workdir: h.ws.Root, quiet: true})
+	if read("argv") != "" || run.Status != tasks.RunError || !strings.Contains(run.Error, "skip DHI's approvals") {
+		t.Errorf("started %q, %s %s", read("argv"), run.Status, run.Error)
 	}
 }

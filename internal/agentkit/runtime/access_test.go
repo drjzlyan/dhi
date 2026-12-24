@@ -6,6 +6,7 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/dhitools"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -91,6 +92,10 @@ func TestPermissionRequestGrantsWriteAtTheNextSpawn(t *testing.T) {
 	e.guard.Sandbox = rootsSandbox{}
 	if sb := h.rt.spawnSandbox(e).(rootsSandbox); len(sb.extra) != 1 || sb.extra[0] != target {
 		t.Fatalf("spawn roots = %v", sb.extra)
+	}
+	// A run's own folder is opened with them (F-202).
+	if sb := h.rt.spawnSandbox(e, "/run-dir").(rootsSandbox); !slices.Contains(sb.extra, "/run-dir") || !slices.Contains(sb.extra, target) {
+		t.Fatalf("run roots = %v", sb.extra)
 	}
 	// Asking again for a folder inside it needs no card.
 	out, err := ask(context.Background(), "write", filepath.Join(target, "sub"), "again")
@@ -257,7 +262,7 @@ func TestTurnWaitsForTheSandboxHelper(t *testing.T) {
 	defer func() { helperPoll = 3 * time.Second }()
 	asked := 0
 	h.rt.cfg.OnHelperMissing = func() { asked++ }
-	got, err := h.rt.waitForHelper(context.Background(), e, trig, []string{"claude"})
+	got, err := h.rt.waitForHelper(context.Background(), e, trig, []string{"claude"}, nil)
 	if err != nil || got[0] != "bwrap" || asked != 1 {
 		t.Fatalf("got=%v err=%v asked=%d", got, err, asked)
 	}
@@ -271,7 +276,7 @@ func TestTurnWaitsForTheSandboxHelper(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	e.guard.Sandbox = &helperSandbox{n: 1 << 30}
-	if _, err := h.rt.waitForHelper(ctx, e, trig, []string{"claude"}); err == nil {
+	if _, err := h.rt.waitForHelper(ctx, e, trig, []string{"claude"}, nil); err == nil {
 		t.Fatal("a cancelled turn stops waiting")
 	}
 }

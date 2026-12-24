@@ -17,7 +17,7 @@
 - F-200 (branch `opencode-mcp-gate`): opencode's servers go off through `OPENCODE_CONFIG_CONTENT`, built from `opencode debug config`. Rerun `DHI_LIVE_MCP=1 go test ./internal/agentkit/clirun -run OffersOnlyDHIs` on a new version (no tokens; without `-run` the flag also starts tests that use real accounts). opencode's docs describe a newer config shape (`mcp.servers`, `disabled`); 1.19.0 resolves it to the old one, and DHI refuses a shape it does not know.
 - Live runs: DHI opens a setup page on first launch and typed text lands in it. Redirect `XDG_CONFIG_HOME` and look at the screen before typing.
 - F-201 (branch `copilot-mcp-gate`): copilot's servers go off by name from `copilot mcp list --json`, which matches what a run loads (trusted folder or not).
-- Open: cursor-agent loads its own servers too; `--force`, which headless runs need, also skips its MCP approvals.
+- F-202 (branch `cursor-mcp-gate`): cursor-agent gets a per-run `CURSOR_DATA_DIR` plus `--plugin-dir`; never pass `--approve-mcps` again (it ignores the switched-off list). Recheck on a new version with `DHI_LIVE_MCP=1 go test ./internal/agentkit/clirun -run TestLiveCursorMCP` (two short turns).
 - To repeat the live run: real HOME (the CLIs' logins), throwaway `XDG_CONFIG_HOME`/`XDG_DATA_HOME`, demo workspace, tmux. Always watch `.dhi/agents/<id>/runs`: a loop costs real quota.
 - PR #26 was merged with the user's admin override: the macOS CI job never got a runner in four tries. Get a green macOS run before tagging.
 - Run live on real claude 2.1.355 and codex 0.167.0 (F-198). Not run live: opencode, cursor-agent, copilot, antigravity, an MCP server over the internet, Linux.

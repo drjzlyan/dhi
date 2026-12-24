@@ -78,11 +78,12 @@ func TestMCPConfigWiring(t *testing.T) {
 	const path = "/tmp/dhi-mcp.json"
 	const url = "http://127.0.0.1:1/mcp"
 	const geminiDir = "/tmp/dhi-gemini"
+	const runDir = "/tmp/dhi-run"
 	for _, c := range allAdapters() {
-		in := RunInput{Prompt: "p", MCPConfig: path, MCPURL: url, MCPGeminiDir: geminiDir}
+		in := RunInput{Prompt: "p", MCPConfig: path, MCPURL: url, MCPGeminiDir: geminiDir, RunDir: runDir}
 		argv := strings.Join(c.BuildArgs(in), "\x00")
 		if !c.MCPOK {
-			if c.MCPConfigFile != nil || c.MCPConfigEnv != "" || c.MCPConfigArgs != nil || c.MCPGeminiDir != nil {
+			if c.MCPConfigFile != nil || c.MCPConfigEnv != "" || c.MCPConfigArgs != nil || c.MCPGeminiDir != nil || c.PrepareRun != nil {
 				t.Errorf("%s declares MCP wiring without MCPOK", c.Name)
 			}
 			if strings.Contains(argv, path) || strings.Contains(argv, url) || strings.Contains(argv, geminiDir) {
@@ -99,6 +100,10 @@ func TestMCPConfigWiring(t *testing.T) {
 			if c.MCPGeminiDirFlag == "" || !strings.Contains(argv, geminiDir) {
 				t.Errorf("%s: dir-delivered adapter must emit %s=<dir>: %q", c.Name, c.MCPGeminiDirFlag, argv)
 			}
+		case c.PrepareRun != nil:
+			if !strings.Contains(argv, runDir) {
+				t.Errorf("%s argv misses its run folder: %q", c.Name, argv)
+			}
 		case c.MCPConfigArgs != nil:
 			if !strings.Contains(argv, path) && !strings.Contains(argv, url) {
 				t.Errorf("%s argv missing MCP wiring (path or url): %q", c.Name, argv)
@@ -112,8 +117,8 @@ func TestMCPConfigWiring(t *testing.T) {
 }
 
 // TestMCPCapabilityDeclared pins which adapters claim verified MCP
-// wiring: claude (argv) + opencode (env) + codex (argv) + cursor
-// (project file) + copilot (project file) + antigravity (--gemini_dir).
+// wiring: claude, codex and copilot (argv) + opencode (env) + cursor (a
+// per-run folder) + antigravity (--gemini_dir).
 func TestMCPCapabilityDeclared(t *testing.T) {
 	reg := map[string]bool{}
 	for _, c := range allAdapters() {
