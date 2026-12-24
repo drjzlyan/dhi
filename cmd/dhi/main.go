@@ -750,7 +750,7 @@ func runTUI() (relaunch bool) {
 			}
 		}
 		if root != "" {
-			if err := setup.SaveState(setup.WorkspaceStatePath(root), st); err != nil {
+			if err := setup.SaveWorkspaceState(setup.WorkspaceStatePath(root), st); err != nil {
 				return err
 			}
 		}
@@ -1117,10 +1117,13 @@ func newSetupEnv(cwd string, ws *workspace.Workspace, userCfg string,
 	env.Persist = func(root string, st setup.State) error {
 		var firstErr error
 		if p, err := setup.UserStatePath(); err == nil {
-			firstErr = setup.SaveState(p, st)
+			old, lerr := setup.LoadState(p)
+			if firstErr = lerr; lerr == nil { // an unreadable file is not overwritten
+				firstErr = setup.SaveState(p, setup.ForUser(old, st))
+			}
 		}
 		if root != "" {
-			if err := setup.SaveState(setup.WorkspaceStatePath(root), st); err != nil && firstErr == nil {
+			if err := setup.SaveWorkspaceState(setup.WorkspaceStatePath(root), st); err != nil && firstErr == nil {
 				firstErr = err
 			}
 		}

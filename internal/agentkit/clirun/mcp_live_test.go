@@ -264,9 +264,6 @@ func TestLiveCopilotMCP(t *testing.T) {
 	}
 	defer stop()
 	work := t.TempDir()
-	if err := os.WriteFile(filepath.Join(work, ".mcp.json"), []byte(Copilot.MCPConfigFile(endpoint)), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
 	defer cancel()
 	argv := Copilot.BuildArgs(RunInput{

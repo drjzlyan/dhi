@@ -26,7 +26,7 @@ func TestCopilotBuildArgs(t *testing.T) {
 		"--no-ask-user",
 		"--output-format=json",
 		"--allow-all-tools",
-		"--model", "gpt-5",
+		"--model", "gpt-5", "--disable-builtin-mcps",
 	}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("argv = %v, want %v", got, want)

@@ -1189,3 +1189,4 @@ Tracker: `docs/gaps.md` (one checkbox per gap; that file is the source of truth)
 - [x] F-198 what a real run with Claude and Codex broke
 - [x] F-199 codex's config stays the user's; servers left running are named
 - [x] F-200 opencode runs with DHI's MCP servers only
+- [x] F-201 copilot runs with DHI's MCP servers only; setup keeps the user file's other steps
