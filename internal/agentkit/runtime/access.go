@@ -90,8 +90,14 @@ func within(p, root string) bool {
 // grown by the write grants the human gave this agent (F-087). A grant
 // given during a run reaches the next spawn — the profile is fixed when
 // the CLI starts.
-func (r *Runtime) spawnSandbox(e *entry) sandbox.Sandbox {
+// runDirs are folders made for this one run (F-202).
+func (r *Runtime) spawnSandbox(e *entry, runDirs ...string) sandbox.Sandbox {
 	sb := e.guard.Sandbox
+	if re, ok := sb.(sandbox.RootExtender); ok && len(runDirs) > 0 {
+		if ext, err := re.WithExtraRoots(runDirs); err == nil {
+			sb = ext
+		}
+	}
 	// The folders on the current PATH run, a reloaded one included (F-109).
 	if r.cfg.CLIEnvFunc != nil {
 		home, _ := os.UserHomeDir()

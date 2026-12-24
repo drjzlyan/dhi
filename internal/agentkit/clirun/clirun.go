@@ -107,6 +107,8 @@ type RunInput struct {
 	// (F-197), as CLI.OwnMCPOff rendered it. Only adapters with
 	// ListOwnMCP read it.
 	OwnMCPOff string
+	// RunDir is the folder CLI.PrepareRun filled for this run; "" = none.
+	RunDir string
 	// MCPGeminiDir is the per-turn config directory for adapters that
 	// take it on argv (antigravity: --gemini_dir); "" = none.
 	MCPGeminiDir string
@@ -265,11 +267,14 @@ type CLI struct {
 	// MCPConfigEnv names the env var that points the CLI at that config
 	// file ("" = the adapter takes it via argv instead).
 	MCPConfigEnv string
-	// MCPProjectFile names a worktree-relative path the CLI reads for
-	// project-local MCP config (cursor: ".cursor/mcp.json"). When set,
-	// the runtime writes the config there (and git-excludes it) instead
-	// of a temp dir — the CLI offers no argv/env override.
-	MCPProjectFile string
+	// PrepareRun fills dir, a folder made for one run and removed after it,
+	// and returns the env that points the CLI there (F-202, cursor). It
+	// keeps the run to DHI's servers and delivers endpoint ("" = none);
+	// BuildArgs sees dir as RunInput.RunDir. An error stops the run.
+	PrepareRun func(dir, workdir, endpoint string) (env []string, err error)
+	// Helper is the subcommand of a background process of the CLI's own that
+	// outlives a run and serves nothing after it; DHI stops it. "" = none.
+	Helper string
 	// MCPConfigArgs returns argv additions that register the endpoint
 	// (nil = the adapter takes it via env instead). It receives both
 	// the temp config path and the raw endpoint: file-based adapters
@@ -301,7 +306,7 @@ type CLI struct {
 // MCPWired reports whether the adapter declares a complete per-turn MCP
 // injection (a delivery path exists).
 func (c *CLI) MCPWired() bool {
-	return c.MCPOK && (c.MCPConfigFile != nil || c.MCPConfigEnv != "" || c.MCPConfigArgs != nil || c.MCPGeminiDir != nil)
+	return c.MCPOK && (c.MCPConfigFile != nil || c.MCPConfigEnv != "" || c.MCPConfigArgs != nil || c.MCPGeminiDir != nil || c.PrepareRun != nil)
 }
 
 // MCPEnv returns the env additions that point this CLI at configPath
