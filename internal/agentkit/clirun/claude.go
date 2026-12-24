@@ -35,21 +35,13 @@ var Claude = &CLI{
 	},
 	BuildArgs: func(in RunInput) []string {
 		args := []string{"-p"}
-		if in.Stdin != "" {
-			// Oversized delivery: `claude -p` with no prompt argument
-			// reads the prompt from stdin; the system block rides
-			// inside the streamed blob (PromptWithSystem shape).
-			args = append(args,
-				"--output-format", "stream-json",
-				"--verbose",
-				"--permission-mode", "bypassPermissions", // OS sandbox is the boundary (ADR-0012 §3)
-				"--max-turns", claudeMaxTurns(in.MaxTurns),
-			)
-			args = append(args, claudeResumeArgs(in.Resume)...)
-			args = append(args, claudeHooksArgs(in.HooksConfig)...)
-			return append(args, claudeDenyWeb(in)...)
+		// Oversized delivery: `claude -p` with no prompt argument reads the
+		// prompt from stdin; the system block rides inside the streamed blob
+		// (PromptWithSystem shape). Every other flag is the same (F-203).
+		if in.Stdin == "" {
+			args = append(args, in.Prompt)
 		}
-		args = append(args, in.Prompt,
+		args = append(args,
 			"--output-format", "stream-json",
 			"--verbose",
 			"--permission-mode", "bypassPermissions", // OS sandbox is the boundary (ADR-0012 §3)
@@ -58,7 +50,7 @@ var Claude = &CLI{
 		args = append(args, claudeResumeArgs(in.Resume)...)
 		args = append(args, claudeDenyWeb(in)...)
 		args = append(args, claudeHooksArgs(in.HooksConfig)...)
-		if in.System != "" {
+		if in.System != "" && in.Stdin == "" {
 			args = append(args, "--append-system-prompt", in.System)
 		}
 		// IDE tools (F-028): the generated config registers DHI's

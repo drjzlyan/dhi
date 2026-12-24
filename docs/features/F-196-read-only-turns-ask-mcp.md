@@ -23,7 +23,7 @@ for it.
 Known gaps, older than this change:
 - The gate covers servers connected through DHI. Claude (`--strict-mcp-config`) and codex (F-197) run with
   only those, and they are the only CLIs with read-only turns.
-- Plugin hooks (F-179) do not run in read-only turns, so a plugin's block on an MCP tool does not apply
+- (Fixed in F-203) Plugin hooks (F-179) do not run in read-only turns, so a plugin's block on an MCP tool does not apply
   there. The approval card does.
 
 ## Acceptance

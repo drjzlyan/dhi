@@ -172,3 +172,16 @@ func TestMCPEnvAndFileRenderers(t *testing.T) {
 		t.Fatal("claude renderer must emit mcpServers")
 	}
 }
+
+// F-203: an oversized prompt changes how the prompt travels, nothing else.
+// It used to drop DHI's endpoint, --strict-mcp-config, the model and the
+// workdir, so the run had the user's MCP servers instead of DHI's tools.
+func TestClaudeStdinKeepsEveryOtherFlag(t *testing.T) {
+	in := RunInput{Prompt: "p", Model: "m", Workdir: "/w", MCPConfig: "/c.json", MCPURL: "u", Resume: "s", MaxTurns: 7, DenyWeb: true, ReadOnly: true, HooksConfig: "/h.json"}
+	want := Claude.BuildArgs(in)
+	in.Prompt, in.Stdin = "", "big"
+	got := Claude.BuildArgs(in)
+	if strings.Join(append([]string{"-p", "p"}, got[1:]...), "\x00") != strings.Join(want, "\x00") {
+		t.Fatalf("stdin: %q\nargv:  %q", got, want)
+	}
+}
