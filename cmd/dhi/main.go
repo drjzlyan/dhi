@@ -750,7 +750,7 @@ func runTUI() (relaunch bool) {
 			}
 		}
 		if root != "" {
-			if err := setup.SaveState(setup.WorkspaceStatePath(root), st); err != nil {
+			if err := setup.SaveWorkspaceState(setup.WorkspaceStatePath(root), st); err != nil {
 				return err
 			}
 		}
@@ -1123,7 +1123,7 @@ func newSetupEnv(cwd string, ws *workspace.Workspace, userCfg string,
 			}
 		}
 		if root != "" {
-			if err := setup.SaveState(setup.WorkspaceStatePath(root), st); err != nil && firstErr == nil {
+			if err := setup.SaveWorkspaceState(setup.WorkspaceStatePath(root), st); err != nil && firstErr == nil {
 				firstErr = err
 			}
 		}

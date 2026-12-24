@@ -128,3 +128,25 @@ func TestForUserKeepsWhatTheRunDoesNotOwn(t *testing.T) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
 }
+
+// Finishing or resetting setup used to erase the identity F-112 keeps here.
+func TestSavingProgressKeepsTheWorkspaceIdentity(t *testing.T) {
+	p := filepath.Join(t.TempDir(), StateFile)
+	ada := &Identity{Name: "Ada", Email: "ada@x.io"}
+	if err := SaveState(p, State{LocalIdentity: ada}); err != nil {
+		t.Fatal(err)
+	}
+	here, _ := LoadState(p)
+	if err := SaveWorkspaceState(p, Scoped(State{Finished: true}, here)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LoadState(p); err != nil || !got.Finished || got.LocalIdentity == nil || *got.LocalIdentity != *ada {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	if err := os.WriteFile(p, []byte("oops"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveWorkspaceState(p, State{}); err == nil {
+		t.Error("a file that cannot be read was overwritten")
+	}
+}
