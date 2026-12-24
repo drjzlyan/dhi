@@ -15,9 +15,9 @@
 - F-198 (branch `live-run-fixes`, on top of `codex-mcp-gate`): first real task on both real CLIs. Claude finished; codex looped forever because `work_branch` took a card from the thread already on it. `tasks.JoinThread` adds a thread, `BindThread` still moves the card. The other five fixes are in the spec.
 - F-199 (branch `codex-open-items`): per-run folder trust for codex; `DHI_RUN_ID` marks what a run starts (`runtime/leftovers.go`). Live gotchas: opencode, cursor and copilot need the real XDG folders, so choose the engine in the demo's agent files instead; a fallback engine can answer for a CLI that is signed out, so read the run log.
 - F-200 (branch `opencode-mcp-gate`): opencode's servers go off through `OPENCODE_CONFIG_CONTENT`, built from `opencode debug config`. Rerun `DHI_LIVE_MCP=1 go test ./internal/agentkit/clirun -run OffersOnlyDHIs` on a new version (no tokens; without `-run` the flag also starts tests that use real accounts). opencode's docs describe a newer config shape (`mcp.servers`, `disabled`); 1.19.0 resolves it to the old one, and DHI refuses a shape it does not know.
-- Open, small: `cmd/dhi/main.go` saves the wizard's `setup.Scoped` state over the user's `setup.json`, which drops the workspace steps in it and adds this workspace's. Harmless, since `Scoped` ignores them there.
 - Live runs: DHI opens a setup page on first launch and typed text lands in it. Redirect `XDG_CONFIG_HOME` and look at the screen before typing.
-- Open: copilot has the same gap (F-200 "Not covered"); cursor unchecked.
+- F-201 (branch `copilot-mcp-gate`): copilot's servers go off by name from `copilot mcp list --json`, which matches what a run loads (trusted folder or not).
+- Open: cursor-agent loads its own servers too; `--force`, which headless runs need, also skips its MCP approvals.
 - To repeat the live run: real HOME (the CLIs' logins), throwaway `XDG_CONFIG_HOME`/`XDG_DATA_HOME`, demo workspace, tmux. Always watch `.dhi/agents/<id>/runs`: a loop costs real quota.
 - PR #26 was merged with the user's admin override: the macOS CI job never got a runner in four tries. Get a green macOS run before tagging.
 - Run live on real claude 2.1.355 and codex 0.167.0 (F-198). Not run live: opencode, cursor-agent, copilot, antigravity, an MCP server over the internet, Linux.

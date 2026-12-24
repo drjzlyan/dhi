@@ -110,3 +110,30 @@ echo '{"type":"step_finish","sessionID":"s","part":{"type":"step-finish","reason
 		t.Errorf("unreadable: started %q, %s %s", got, run.Status, run.Error)
 	}
 }
+
+// F-201: copilot's servers go off by name, and a failed listing stops the run.
+func TestCopilotRunsWithoutItsOwnMCPServers(t *testing.T) {
+	const stub = `#!/bin/sh
+d="$(dirname "$0")"
+if [ "$1" = mcp ]; then [ -f "$d/list.json" ] || { echo "Error: mcpServers: Required" >&2; exit 1; }; cat "$d/list.json"; exit 0; fi
+echo "$@" > "$d/argv"
+`
+	h := newHarnessMulti(t, strings.Replace(baseDoc(), "claude", "copilot", 1), map[string]string{"copilot": stub})
+	e := h.rt.agents["scout"]
+	spawn := func() (string, tasks.Run) {
+		_ = os.Remove(filepath.Join(h.binDir, "argv"))
+		run, _ := h.rt.cliSpawnOnce(context.Background(), e, bus.Message{Channel: "#general"},
+			spawnInput{prompt: "hi", workdir: h.ws.Root, quiet: true, mcpEndpoint: "http://127.0.0.1:9/mcp"})
+		b, _ := os.ReadFile(filepath.Join(h.binDir, "argv"))
+		return string(b), run
+	}
+	if got, run := spawn(); got != "" || run.Status != tasks.RunError || !strings.Contains(run.Error, "mcpServers: Required") {
+		t.Errorf("failed listing: started %q, %s %s", got, run.Status, run.Error)
+	}
+	if err := os.WriteFile(filepath.Join(h.binDir, "list.json"), []byte(`{"mcpServers":{"github":{},"dhi":{}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := spawn(); !strings.Contains(got, "--disable-mcp-server=github") || strings.Contains(got, "--disable-mcp-server=dhi") {
+		t.Errorf("argv = %q", got)
+	}
+}

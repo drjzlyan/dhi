@@ -117,3 +117,14 @@ func TestScopedKeepsWorkspaceStepsToTheirWorkspace(t *testing.T) {
 		t.Fatalf("this workspace's steps must come from its own state: %+v", got)
 	}
 }
+
+// Saving a run's progress keeps the user file's other entries: it used to
+// drop its workspace steps and store this workspace's instead.
+func TestForUserKeepsWhatTheRunDoesNotOwn(t *testing.T) {
+	old := State{Steps: map[string]string{"team": "t0", "you": "t0"}, Skipped: map[string]string{"workspace": "t0", "identity": "t0"}}
+	got := ForUser(old, State{Finished: true, Steps: map[string]string{"you": "t1", "identity": "t1", "project": "t1"}})
+	want := State{Finished: true, Steps: map[string]string{"team": "t0", "you": "t1", "identity": "t1"}, Skipped: map[string]string{"workspace": "t0"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}

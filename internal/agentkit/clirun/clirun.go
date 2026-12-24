@@ -248,7 +248,7 @@ type CLI struct {
 	// serve DHI's tools over the per-turn loopback endpoint.
 	MCPOK bool
 	// ListOwnMCP and OwnMCPOff keep a run to DHI's servers on a CLI with no
-	// flag for it (F-197, codex): the argv that lists the servers a run in
+	// flag for it (F-197): the argv that lists the servers a run in
 	// workdir would load, and the RunInput.OwnMCPOff that disables them.
 	// The runtime refuses the run when either fails.
 	ListOwnMCP func(workdir string) []string

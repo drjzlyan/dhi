@@ -97,6 +97,28 @@ func Scoped(user, ws State) State {
 	return out
 }
 
+// ForUser is st as the user file keeps it: your steps from st, and the
+// workspace steps old had. Those count for nothing in that file (see
+// Scoped), so a run in one workspace neither adds nor drops them.
+func ForUser(old, st State) State {
+	keep := func(old, now map[string]string) map[string]string {
+		out := map[string]string{}
+		for id, at := range now {
+			if !WorkspaceSteps[id] {
+				out[id] = at
+			}
+		}
+		for id, at := range old {
+			if WorkspaceSteps[id] {
+				out[id] = at
+			}
+		}
+		return out
+	}
+	st.Steps, st.Skipped = keep(old.Steps, st.Steps), keep(old.Skipped, st.Skipped)
+	return st
+}
+
 // LoadState reads a state file; a missing file is the zero State.
 func LoadState(path string) (State, error) {
 	var s State
