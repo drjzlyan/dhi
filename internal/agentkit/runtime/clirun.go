@@ -145,19 +145,10 @@ func (r *Runtime) cliTurn(ctx context.Context, e *entry, trigger bus.Message, tl
 	}
 	hookCtx := ""
 	if hk != nil {
-		start := hk.Fire(ctx, hooks.Input{Event: hooks.SessionStart, Source: "startup"})
-		sub := hk.Fire(ctx, hooks.Input{Event: hooks.UserPromptSubmit, Prompt: trigger.Text})
-		if sub.Blocked {
-			why := ""
-			for _, rec := range sub.Records {
-				if rec.Kind == hooks.Denied {
-					why = rec.Detail
-				}
-			}
-			r.humanNote(trigger, e.m.ID, "Not started: the plugin hook "+sub.By+" blocked this message: "+why)
+		var blocked bool
+		if hookCtx, blocked = r.fireStartHooks(ctx, hk, e, trigger, trigger.Text); blocked {
 			return nil
 		}
-		hookCtx = joinHookCtx(start.Context, sub.Context)
 		defer func() {
 			hk.Fire(context.WithoutCancel(ctx), hooks.Input{Event: hooks.Stop, Prompt: tl.outcome})
 		}()

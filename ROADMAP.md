@@ -1191,3 +1191,4 @@ Tracker: `docs/gaps.md` (one checkbox per gap; that file is the source of truth)
 - [x] F-200 opencode runs with DHI's MCP servers only
 - [x] F-201 copilot runs with DHI's MCP servers only; setup keeps the user file's other steps
 - [x] F-202 cursor-agent runs with DHI's MCP servers only; a repo's `.cursor/mcp.json` is left alone
+- [x] F-203 plugin hooks run in read-only turns; an oversized claude prompt keeps DHI's tools

@@ -12,6 +12,7 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/clirun"
 	"github.com/drjzlyan/dhi/internal/agentkit/dhitools"
 	"github.com/drjzlyan/dhi/internal/agentkit/episode"
+	"github.com/drjzlyan/dhi/internal/agentkit/hooks"
 	"github.com/drjzlyan/dhi/internal/agentkit/live"
 	"github.com/drjzlyan/dhi/internal/agentkit/tools"
 	"github.com/drjzlyan/dhi/internal/sandbox"
@@ -94,12 +95,21 @@ func (r *Runtime) ReadOnlyTurn(ctx context.Context, agentID string, trigger bus.
 			return nil
 		}
 	}
-	serve := r.serveToolsFor(e, trigger, turnTools{
+	tt := turnTools{
 		plan: seam, readOnly: true, memberRoots: r.memberRoots(task), task: task.Slug,
 		step: func(tool string) {
 			r.liveEvent(ctx, clirun.StreamEvent{Kind: clirun.EventCommand, Detail: tool})
 		},
-	})
+	}
+	// The plugin hooks the user turned on guard these turns as well (F-203).
+	// They are the user's commands, so the agent's usual exec scope decides,
+	// not this turn's, which denies the agent every command.
+	hlog := &hookLog{}
+	hk := r.hookRunner(e, trigger, r.agentScopes(e.m), hlog)
+	tt.hooks = hk
+	hooksConfig, dropHooksFile := r.nativeHooksFile(e, hk, trigger)
+	defer dropHooksFile()
+	serve := r.serveToolsFor(e, trigger, tt)
 	if serve == nil && mode == behavior.ModePlan {
 		return refuse("/plan needs DHI's plan_update tool and %s cannot be given DHI's tools in this workspace; nothing was started", e.cli.Name)
 	}
@@ -107,6 +117,14 @@ func (r *Runtime) ReadOnlyTurn(ctx context.Context, agentID string, trigger bus.
 	if serve != nil {
 		defer serve.stop()
 		mcpConfig, mcpEndpoint, mcpGeminiDir, webDenied = serve.configPath, serve.endpoint, serve.geminiDir, serve.webDenied
+	}
+	hookCtx, outcome := "", ""
+	if hk != nil {
+		var blocked bool
+		if hookCtx, blocked = r.fireStartHooks(ctx, hk, e, trigger, request); blocked {
+			return nil
+		}
+		defer func() { hk.Fire(context.WithoutCancel(ctx), hooks.Input{Event: hooks.Stop, Prompt: outcome}) }()
 	}
 	if e.m.Timeout > 0 {
 		var cancel context.CancelFunc
@@ -120,17 +138,19 @@ func (r *Runtime) ReadOnlyTurn(ctx context.Context, agentID string, trigger bus.
 	// resume form takes no sandbox flag.
 	prompt, system := r.cliPromptMode(ctx, e, asked, "", 0, &ep, false, mode)
 	run, _ := r.cliSpawnOnce(ctx, e, trigger, spawnInput{
-		prompt: prompt, system: system, workdir: r.cliWorkdir(trigger),
+		prompt: prompt, system: system + hookCtx, workdir: r.cliWorkdir(trigger),
 		maxTurns: tune.MaxTurns, stall: tune.Stall, model: ep.Model, readOnly: true,
 		mcpConfig: mcpConfig, mcpEndpoint: mcpEndpoint, mcpGeminiDir: mcpGeminiDir, webDenied: webDenied,
-		budgets: tune.Budgets, taskSlug: task.Slug,
+		budgets: tune.Budgets, taskSlug: task.Slug, hooksConfig: hooksConfig, hooklog: hlog,
 	})
 	r.recordRun(trigger, run)
 	r.recordSpend(run, task.Slug)
 	if run.Status != tasks.RunOK {
+		outcome = run.Error
 		return refuse("the %s turn failed: %s", mode, run.Error)
 	}
 	summary := strings.TrimSpace(sanitizeReply(run.Summary))
+	outcome = summary
 	if mode != behavior.ModePlan {
 		if summary != "" {
 			_, _ = r.cfg.Bus.Post(bus.Message{
