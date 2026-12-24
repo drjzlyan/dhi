@@ -42,13 +42,15 @@ func cursorPrepareRunFor(home, dir, workdir, endpoint string) ([]string, error) 
 		return nil, err
 	}
 	names = append(names, cursorPluginServers(home)...)
-	root, err := cursorProjectRoot(workdir)
+	real, err := filepath.EvalSymlinks(workdir)
 	if err != nil {
 		return nil, err
 	}
 	data := filepath.Join(dir, "data")
-	files := map[string]any{
-		filepath.Join(data, "projects", cursorProjectSlug(root), "mcp-disabled.json"): names,
+	files := map[string]any{}
+	// Through a link the folder has two names, and the CLI may use either.
+	for _, d := range []string{filepath.Clean(workdir), real} {
+		files[filepath.Join(data, "projects", cursorProjectSlug(cursorProjectRoot(d)), "mcp-disabled.json")] = names
 	}
 	if endpoint != "" {
 		plugin := filepath.Join(dir, cursorPluginDir)
@@ -112,54 +114,27 @@ func cursorPluginServers(home string) []string {
 			roots[in.InstallPath] = name
 		}
 	}
-	roots[filepath.Join(home, ".cursor", "plugins")] = ""
+	own := filepath.Join(home, ".cursor", "plugins")
+	roots[own] = ""
 	names, servers := map[string]bool{}, map[string]bool{}
 	for root, name := range roots {
 		if name != "" {
 			names[name] = true
 		}
-		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return nil //nolint:nilerr // unreadable here is unreadable to the CLI
-			}
-			if d.IsDir() {
-				if d.Name() == "node_modules" || d.Name() == ".git" {
-					return filepath.SkipDir
+		walkPlugins(root, map[string]bool{}, func(path string, dir bool) {
+			if dir {
+				if root == own {
+					names[filepath.Base(path)] = true
 				}
-				names[d.Name()] = names[d.Name()] || root == filepath.Join(home, ".cursor", "plugins")
-				return nil
+				return
 			}
-			if filepath.Ext(path) != ".json" {
-				return nil
-			}
-			var f map[string]json.RawMessage
-			b, err := os.ReadFile(path)
-			if err != nil || json.Unmarshal(b, &f) != nil {
-				return nil //nolint:nilerr // same
-			}
-			base := d.Name()
-			if base == "plugin.json" {
-				var n string
-				if json.Unmarshal(f["name"], &n) == nil && n != "" {
-					names[n] = true
-				}
-			}
-			var m map[string]json.RawMessage
-			if raw, ok := f["mcpServers"]; ok {
-				_ = json.Unmarshal(raw, &m) // a path in a manifest leads to a file this walk reads
-			} else if base == ".mcp.json" || base == "mcp.json" {
-				m = f // the bare shape
-			}
-			for k := range m {
-				servers[k] = true
-			}
-			return nil
+			readPluginFile(path, names, servers)
 		})
 	}
 	var out []string
-	for n, is := range names {
+	for n := range names {
 		for s := range servers {
-			if id := "plugin-" + n + "-" + s; is && id != cursorDHIServer {
+			if id := "plugin-" + n + "-" + s; id != cursorDHIServer {
 				out = append(out, id)
 			}
 		}
@@ -167,19 +142,96 @@ func cursorPluginServers(home string) []string {
 	return out
 }
 
-// cursorProjectRoot is the folder cursor-agent keys its project state on:
-// the nearest one up from workdir that holds a .git, else workdir.
-func cursorProjectRoot(workdir string) (string, error) {
-	dir, err := filepath.EvalSymlinks(workdir)
-	if err != nil {
-		return "", err
+// walkPlugins visits root and everything below it, through links as well: a
+// plugin under development is often linked in. seen holds resolved folders.
+func walkPlugins(root string, seen map[string]bool, visit func(path string, dir bool)) {
+	real, err := filepath.EvalSymlinks(root)
+	if err != nil || seen[real] {
+		return
 	}
+	seen[real] = true
+	entries, err := os.ReadDir(real)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		path := filepath.Join(real, e.Name())
+		fi, err := os.Stat(path)
+		switch {
+		case err != nil || e.Name() == "node_modules" || e.Name() == ".git":
+		case fi.IsDir():
+			visit(path, true)
+			walkPlugins(path, seen, visit)
+		default:
+			visit(path, false)
+		}
+	}
+}
+
+// readPluginFile adds the plugin and server names a JSON file declares.
+func readPluginFile(path string, names, servers map[string]bool) {
+	if filepath.Ext(path) != ".json" {
+		return
+	}
+	var f map[string]json.RawMessage
+	b, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(b, &f) != nil {
+		return
+	}
+	switch base := filepath.Base(path); {
+	case base == "plugin.json":
+		var n string
+		if json.Unmarshal(f["name"], &n) == nil && n != "" {
+			names[n] = true
+		}
+	case f["mcpServers"] == nil && (base == ".mcp.json" || base == "mcp.json"):
+		addServers(f, servers) // the bare shape
+	}
+	// Servers inline, a file that holds them, or a list of either.
+	refs := []json.RawMessage{f["mcpServers"]}
+	var list []json.RawMessage
+	if json.Unmarshal(f["mcpServers"], &list) == nil {
+		refs = list
+	}
+	for _, ref := range refs {
+		var inline map[string]json.RawMessage
+		var rel string
+		if json.Unmarshal(ref, &inline) == nil {
+			addServers(inline, servers)
+			continue
+		}
+		if json.Unmarshal(ref, &rel) != nil {
+			continue
+		}
+		dir := filepath.Dir(path) // the manifest sits in the plugin or one folder down
+		for _, d := range []string{dir, filepath.Dir(dir)} {
+			var m map[string]json.RawMessage
+			if b, err := os.ReadFile(filepath.Join(d, rel)); err == nil && json.Unmarshal(b, &m) == nil {
+				var in map[string]json.RawMessage
+				if json.Unmarshal(m["mcpServers"], &in) == nil {
+					m = in
+				}
+				addServers(m, servers)
+			}
+		}
+	}
+}
+
+func addServers(m map[string]json.RawMessage, servers map[string]bool) {
+	for k := range m {
+		servers[k] = true
+	}
+}
+
+// cursorProjectRoot is the folder cursor-agent keys its project state on:
+// the nearest one up from dir that holds a .git, else dir.
+func cursorProjectRoot(dir string) string {
 	for d := dir; ; d = filepath.Dir(d) {
 		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
-			return d, nil
+			return d
 		}
 		if d == filepath.Dir(d) {
-			return dir, nil
+			return dir
 		}
 	}
 }

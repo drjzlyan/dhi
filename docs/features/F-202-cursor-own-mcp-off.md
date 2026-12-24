@@ -18,6 +18,8 @@ Status: done (session 75) · clirun, runtime · builds on F-028, F-197, F-199 ·
 
 ## Notes
 - The folder is not in the workspace: past 83 characters cursor-agent uses `/tmp/.cursor`, which the sandbox denies.
+- cursor-agent files its state under the path it is given, so a workspace reached through a link is listed under
+  both names. Linked plugin folders are followed.
 - Chats stay in `~/.cursor/chats`, so `--resume` works across runs.
 - An `/.cursor/mcp.json` line DHI added to a repo's `.git/info/exclude` earlier stays; remove it if you want git to
   see that file.
@@ -25,7 +27,7 @@ Status: done (session 75) · clirun, runtime · builds on F-028, F-197, F-199 ·
 ## Not covered
 - cursor-agent's built-in tools, and plugins a team pushes that are not on disk before the run.
 - A server in the user's own `~/.cursor/mcp.json` was not part of a live run: this account has none. The same list
-  kept an approved repo server and a plugin's server off in live runs.
+  kept an approved repo server and a plugin's server off in live runs, and its code compares the plain name.
 - Linux: not run live.
 
 ## Acceptance

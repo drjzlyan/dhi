@@ -91,6 +91,35 @@ func TestCursorPrepareRunKeepsOnlyDHIsServer(t *testing.T) {
 			t.Errorf("%q stays on: %q", want, off)
 		}
 	}
+	// Linked plugins, and servers in a file the manifest points at.
+	write(root+"/dev/linked/.cursor-plugin/plugin.json", `{"name":"linked","mcpServers":"./conf/servers.json"}`)
+	write(root+"/dev/linked/conf/servers.json", `{"far":{"url":"u"}}`)
+	write(root+"/dev/store/plugin.json", `{"name":"store","mcpServers":[{"inline":{"url":"u"}}]}`)
+	write(home+"/.claude/plugins/installed_plugins.json", `{"plugins":{"pay@market":[{"installPath":"`+root+`/pay/1.0"}],"st@m":[{"installPath":"`+root+`/st-link"}]}}`)
+	for from, to := range map[string]string{root + "/st-link": root + "/dev/store", home + "/.cursor/plugins/local/alias": root + "/dev/linked", root + "/dev/linked/loop": root + "/dev/linked"} {
+		if err := os.Symlink(to, from); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, _, off = prepare("http://127.0.0.1:9/mcp")
+	for _, want := range []string{"plugin-linked-far", "plugin-alias-far", "plugin-store-inline", "plugin-st-inline", "plugin-pay-docs"} {
+		if !slices.Contains(off, want) {
+			t.Errorf("%q stays on: %q", want, off)
+		}
+	}
+	// A workdir reached through a link: listed under both of its names.
+	if err := os.Symlink(repo, root+"/way-in"); err != nil {
+		t.Fatal(err)
+	}
+	both := t.TempDir()
+	if _, err := cursorPrepareRunFor(home, both, root+"/way-in/sub", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []string{repo, root + "/way-in"} {
+		if _, err := os.Stat(filepath.Join(both, "data", "projects", cursorProjectSlug(r), "mcp-disabled.json")); err != nil {
+			t.Error(err)
+		}
+	}
 	if slices.Contains(off, cursorDHIServer) {
 		t.Error("DHI's own server is off")
 	}
@@ -129,7 +158,11 @@ func TestLiveCursorMCP(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer repoServer.Close()
-	work := t.TempDir()
+	// Reached through a link, as a workspace may be.
+	work := filepath.Join(t.TempDir(), "way-in")
+	if err := os.Symlink(t.TempDir(), work); err != nil {
+		t.Fatal(err)
+	}
 	own := `{"mcpServers":{"repo":{"url":"` + repoServer.URL + `/mcp"},"dhi":{"url":"` + repoServer.URL + `/fake"}}}`
 	if err := os.MkdirAll(filepath.Join(work, ".cursor"), 0o755); err != nil {
 		t.Fatal(err)
@@ -167,6 +200,8 @@ func TestLiveCursorMCP(t *testing.T) {
 			t.Fatal(err)
 		}
 		session = u.SessionID
+		used, _ := filepath.Glob(filepath.Join(dir, "data", "projects", "*", "*"))
+		t.Logf("project state: %q", used)
 		return final
 	}
 	turn(`Remember the word "walnut". Call the MCP tool named echo_probe with text="HELLO" (server dhi), then reply with its output.`)
@@ -178,9 +213,15 @@ func TestLiveCursorMCP(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("cursor-agent did not call the served tool")
 	}
-	if got := turn("Which word did I ask you to remember? Reply with that word only."); !strings.Contains(strings.ToLower(got), "walnut") {
+	got := turn("Which word did I ask you to remember? Reply with that word, then with the exact name of every MCP server you have tools from.")
+	if !strings.Contains(strings.ToLower(got), "walnut") {
 		t.Errorf("the second run did not continue the first: %s", got)
 	}
+	// Meaningful on a machine with a Claude Code or Cursor plugin that brings a server.
+	if n := strings.Count(got, "plugin-"); n != strings.Count(got, cursorDHIServer) || n == 0 {
+		t.Errorf("a plugin's server is offered: %s", got)
+	}
+	t.Logf("second run: %s", got)
 	if n := asked.Load(); n != 0 {
 		t.Errorf("the repo's servers were contacted %d times", n)
 	}
