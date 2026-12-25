@@ -1,6 +1,6 @@
 module github.com/drjzlyan/dhi
 
-go 1.26.5
+go 1.26.12
 
 require (
 	charm.land/bubbletea/v2 v2.4.1

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,11 +17,15 @@ import (
 
 // probeHandler is a one-tool MCP server used to prove an adapter can
 // actually reach DHI's loopback endpoint end-to-end.
-type probeHandler struct{ called chan string }
+type probeHandler struct {
+	called chan string
+	listed atomic.Int32 // times the CLI asked for the tools (F-206)
+}
 
 func (p *probeHandler) ProtocolVersion() string      { return mcp.ProtocolVersion }
 func (p *probeHandler) ServerInfo() (string, string) { return "dhi-live-probe", "0" }
 func (p *probeHandler) Tools() []mcp.ToolInfo {
+	p.listed.Add(1)
 	return []mcp.ToolInfo{{
 		Name:        "echo_probe",
 		Description: "Echo the given text back. Arguments: {\"text\": string}.",

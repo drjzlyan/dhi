@@ -21,7 +21,8 @@ Status: done (session 76) · runtime, clirun · builds on F-011, F-028, F-205
 |---|---|---|
 | claude 2.1.355, codex 0.167.0, copilot 1.0.88 | yes, fresh and resumed | macOS, fake model, throwaway home |
 | opencode 1.19.0 | yes, fresh (macOS, Linux) and resumed (Linux) | fake model |
-| cursor-agent, antigravity | not known: needs a real account | no note for these |
+| cursor-agent 2026.10.22 | yes, fresh and resumed (`TestLiveCursorMCP`) | macOS, real account |
+| antigravity | not known: needs a real account | no note for it |
 
 ## Acceptance
 - [x] Never asked: one note. Asked, or failed: none (`TestRunWithoutDHIsToolsIsNamed`)

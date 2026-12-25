@@ -35,7 +35,11 @@ follows. These are the ones that matter most:
   (`internal/tui/layoutcontract`) renders each view from 40 to 200 columns.
 - **Colours live in the theme.** Never use a raw `lipgloss.Color` outside
   `internal/tui/theme`; a test enforces it.
-- **No system tools.** DHI runs on its own pinned toolchain (ADR-0005).
+- **The user's system is read-only.** DHI uses the tools already on the
+  machine. It never downloads a binary or writes outside its own folders and
+  the workspace without an approval card (ADR-0044).
+- **No silent fallbacks.** When something cannot work, say what and why
+  (ADR-0011).
 - **Features get a spec.** A new feature has a `docs/features/F-###-*.md`
   with acceptance criteria. A design decision gets an ADR in `docs/adr/`.
 
@@ -43,15 +47,29 @@ follows. These are the ones that matter most:
 
 `scripts/screenshots.sh` rebuilds the README images from a seeded demo
 workspace (`scripts/demo`). Run it when a change affects what the README
-shows. It needs `tmux`, `python3` and an installed DHI toolchain.
+shows. It needs `tmux` and `python3`.
 
 ## Pull requests
 
 - Keep each PR to one topic, and explain the why in the description.
 - `make verify` and `make lint` must pass; CI runs the same on macOS and
   Linux.
-- Update `ROADMAP.md`, `STATE.md` and the feature spec when your change
-  moves them.
+- Update the feature spec when your change moves it. `STATE.md` and
+  `ROADMAP.md` are the maintainers' working notes; you can leave them alone.
+- A maintainer reviews every pull request. [GOVERNANCE.md](GOVERNANCE.md)
+  says how decisions and releases are made.
+- AI-assisted changes are welcome. You are responsible for them: read the
+  diff, run the checks, and say in the PR what you tested yourself.
+
+## Adding an integration
+
+DHI only offers integrations published by the company itself. Add it to
+`internal/agentkit/install/vendor.go` with its repository and server hosts,
+and link the company's own documentation in the PR. Then run:
+
+```sh
+DHI_LIVE_VENDORS=1 go test -run TestLiveVendors ./internal/agentkit/install
+```
 
 By contributing you agree that your work is licensed under the
 [MIT License](LICENSE) and that you follow the

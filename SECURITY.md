@@ -22,8 +22,9 @@ DHI runs coding agents on your machine, so these matter most:
 - an agent escaping its workspace, scopes or approvals (the sandbox, the
   path jail, the tool allowlist);
 - credential handling (`internal/credstore`, MCP credentials);
-- the installer and the toolchain downloads: checksums, cosign signatures
-  and the pinned manifest.
+- the installer and the release: checksums and cosign signatures;
+- anything that makes DHI run a command, install a package or send data
+  without the approval it should have asked for.
 
 Agents run on a host coding CLI that keeps its own native tools. DHI states
 that this containment is best-effort (see ADR-0024). Reports that improve it

@@ -102,9 +102,11 @@ var CursorAgent = &CLI{
 	Version:     cursorVersion,
 	// MCPOK: DHI's endpoint comes as a per-run plugin folder, the only
 	// server the run loads (F-202); live-verified on 2026.10.22.
-	MCPOK:      true,
-	PrepareRun: cursorPrepareRun,
-	Helper:     "worker-server", // tied to the run's CURSOR_DATA_DIR
+	MCPOK: true,
+	// Seen live 2026-12-25 on 2026.10.22: also on a resumed "Say hi."
+	ListsToolsAtStart: true,
+	PrepareRun:        cursorPrepareRun,
+	Helper:            "worker-server", // tied to the run's CURSOR_DATA_DIR
 	// ReadsAgentsMD: a canary in AGENTS.md reached the model in an empty git
 	// dir on 2026.10.12 (F-124).
 	ReadsAgentsMD: true,
