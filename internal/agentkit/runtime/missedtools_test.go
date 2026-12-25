@@ -93,9 +93,9 @@ func TestMissedToolsCountsEachRun(t *testing.T) {
 	if s.missed(e, tasks.Run{Status: tasks.RunError}) {
 		t.Error("a failed run has its own error")
 	}
-	cur, _ := h.rt.cfg.CLIs.Get("cursor-agent")
+	cur, _ := h.rt.cfg.CLIs.Get("antigravity")
 	if s.missed(&entry{m: e.m, cli: cur}, ok) {
-		t.Error("cursor-agent was not checked; it must stay silent")
+		t.Error("antigravity was not checked; it must stay silent")
 	}
 	if (*serveSession)(nil).missed(e, ok) {
 		t.Error("no endpoint, nothing to miss")

@@ -222,6 +222,13 @@ func TestLiveCursorMCP(t *testing.T) {
 		t.Errorf("a plugin's server is offered: %s", got)
 	}
 	t.Logf("second run: %s", got)
+	// F-206: the alert for missing tools needs every start to ask for them,
+	// also a resumed one that has no use for a tool.
+	before := h.listed.Load()
+	turn("Say hi.")
+	if n := h.listed.Load() - before; n == 0 || before < 2 {
+		t.Errorf("tools listed %d times in two runs, then %d times on a plain prompt", before, n)
+	}
 	if n := asked.Load(); n != 0 {
 		t.Errorf("the repo's servers were contacted %d times", n)
 	}
