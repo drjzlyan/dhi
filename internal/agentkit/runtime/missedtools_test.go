@@ -8,19 +8,8 @@ import (
 
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 	"github.com/drjzlyan/dhi/internal/tasks"
+	"github.com/drjzlyan/dhi/internal/testutil/stubcli"
 )
-
-// listToolsSh makes a fake claude ask DHI's endpoint for its tools, as the
-// real one does at every start.
-const listToolsSh = `prev=""
-for a in "$@"; do
-  if [ "$prev" = --mcp-config ] && [ -f "$a" ]; then
-    url=$(sed -n 's/.*"url":"\([^"]*\)".*/\1/p' "$a")
-    /usr/bin/curl -s -o /dev/null -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "$url"
-  fi
-  prev=$a
-done
-`
 
 const (
 	okLine  = `echo '{"type":"result","subtype":"success","is_error":false,"result":"done","usage":{"input_tokens":1,"output_tokens":1}}'` + "\n"
@@ -29,7 +18,7 @@ const (
 
 func notes(h *harness, channel string) (n int) {
 	for _, m := range h.bus.History(channel, 0) {
-		if strings.Contains(m.Text, "did not load DHI's tools") {
+		if m.Kind == bus.KindAlert && strings.Contains(m.Text, "did not load DHI's tools") { // the chat hides notices
 			n++
 		}
 	}
@@ -44,7 +33,7 @@ func TestRunWithoutDHIsToolsIsNamed(t *testing.T) {
 		want   int
 	}{
 		"never asked": {"#!/bin/sh\n" + okLine, 1},
-		"asked":       {"#!/bin/sh\n" + listToolsSh + okLine, 0},
+		"asked":       {"#!/bin/sh\n" + stubcli.ListTools + okLine, 0},
 		"failed":      {"#!/bin/sh\n" + badLine, 0},
 	} {
 		h := newHarnessScript(t, baseDoc(), c.script)

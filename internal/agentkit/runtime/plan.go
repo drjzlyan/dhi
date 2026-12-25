@@ -154,7 +154,7 @@ func (r *Runtime) ReadOnlyTurn(ctx context.Context, agentID string, trigger bus.
 	outcome = summary
 	if mode != behavior.ModePlan {
 		if missed {
-			r.notice(trigger, agentID, missedToolsText(e.cli.Name))
+			r.alert(trigger, agentID, missedToolsText(e.cli.Name)+missedToolsNext)
 		}
 		if summary != "" {
 			_, _ = r.cfg.Bus.Post(bus.Message{

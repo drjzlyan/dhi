@@ -27,7 +27,7 @@ Status: done (session 76) · gitcore, runtime, clirun, cmd · builds on F-029, F
 - Commit signing: keys and signing settings are not in the sandbox, so these commits are unsigned.
 - opencode's plugin install has a lock of its own. A run stopped during the first install can still delay the next one.
 - On macOS the opencode fix was measured with opencode alone and a planted lock (62.4 s and no tools before, 2.7 s
-  and the tools after), not through a full DHI run.
+  and the tools after). A full DHI run on macOS had all its tools; a move into a worktree was not run there.
 
 ## Acceptance
 - [x] Global, `includeIf` and repo identities, read back by git; no secrets (`TestWriteSandboxConfig`)

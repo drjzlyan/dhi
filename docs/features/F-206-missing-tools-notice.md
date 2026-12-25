@@ -10,10 +10,11 @@ Status: done (session 76) · runtime, clirun · builds on F-011, F-028, F-205
 
 ## Behaviour
 - DHI counts tool-list requests and tool calls at its endpoint, for each run of the CLI. A run that ended well without
-  one gets a note in its thread that names the CLI. At most one note per turn.
+  one gets an alert in its thread that names the CLI and says what to do. At most one per turn.
 - No note for a quiet run, for a run DHI stopped itself, or for a failed run, which has its own error.
 - The note comes when the run ends: some CLIs connect in the background, so an earlier one could be wrong.
 - `/plan` names the missing tools as the reason.
+- An alert, because the chat hides plain notices. The older "tools unavailable this turn" notices are alerts now too.
 - Only for CLIs seen to ask for the tool list at every start (`ListsToolsAtStart`).
 
 | CLI | Asks before its first model request | Checked |
@@ -26,3 +27,5 @@ Status: done (session 76) · runtime, clirun · builds on F-011, F-028, F-205
 - [x] Never asked: one note. Asked, or failed: none (`TestRunWithoutDHIsToolsIsNamed`)
 - [x] Counted per run on one endpoint; a handshake alone does not count (`TestMissedToolsCountsEachRun`)
 - [x] `/plan` names the missing tools (`TestReadOnlyTurnPlanWithoutPlanUpdateSaysSo`)
+- [x] Live on macOS, real DHI and opencode 1.19.0 with a fake model: 27 tools and no alert; with DHI's config hidden
+  from opencode, 9 tools and the alert on screen

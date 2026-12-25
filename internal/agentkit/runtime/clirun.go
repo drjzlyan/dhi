@@ -197,7 +197,7 @@ func (r *Runtime) cliTurn(ctx context.Context, e *entry, trigger bus.Message, tl
 		r.recordSpend(run, task.Slug)
 		if serve.missed(e, run) && rl.get() == "" && !toldMissed {
 			toldMissed = true
-			r.notice(trigger, e.m.ID, missedToolsText(e.cli.Name))
+			r.alert(trigger, e.m.ID, missedToolsText(e.cli.Name)+missedToolsNext)
 		}
 		ranToolsYet = ranToolsYet || ranTools(events)
 		r.calibrate(trigger, e, ep, run, resume == "", runeLen(prompt+brief)+runeLen(system))
@@ -921,6 +921,9 @@ func (s *serveSession) missed(e *entry, run tasks.Run) bool {
 	return s.asked.Swap(0) == 0 && run.Status == tasks.RunOK && e.cli.ListsToolsAtStart
 }
 
+// The chat hides plain notices, so this one is an alert with a next step.
+const missedToolsNext = ". Check what it did before you rely on it, or ask again."
+
 func missedToolsText(cli string) string {
 	return cli + " did not load DHI's tools in this run, so the agent worked without them"
 }
@@ -1033,7 +1036,7 @@ func (r *Runtime) serveToolsFor(e *entry, trigger bus.Message, tt turnTools) *se
 		// Named degrade, never silent: the turn proceeds without served
 		// tools and the thread sees why (F-011).
 		closeBridge()
-		r.notice(trigger, e.m.ID, "IDE tools unavailable this turn: "+err.Error())
+		r.alert(trigger, e.m.ID, "DHI's tools are unavailable this turn: "+err.Error())
 		return nil
 	}
 	stopAll := func() {
@@ -1050,7 +1053,7 @@ func (r *Runtime) serveToolsFor(e *entry, trigger bus.Message, tt turnTools) *se
 		dir, cleanup, derr := e.cli.MCPGeminiDir(base, e.cli.MCPConfigFile(endpoint), deny)
 		if derr != nil {
 			stopAll()
-			r.notice(trigger, e.m.ID, "IDE tools unavailable this turn: "+derr.Error())
+			r.alert(trigger, e.m.ID, "DHI's tools are unavailable this turn: "+derr.Error())
 			return nil
 		}
 		sess.configPath = dir
@@ -1068,14 +1071,14 @@ func (r *Runtime) serveToolsFor(e *entry, trigger bus.Message, tt turnTools) *se
 		tmp, err := os.CreateTemp("", "dhi-mcp-*.json")
 		if err != nil {
 			stopAll()
-			r.notice(trigger, e.m.ID, "IDE tools unavailable this turn: "+err.Error())
+			r.alert(trigger, e.m.ID, "DHI's tools are unavailable this turn: "+err.Error())
 			return nil
 		}
 		if _, err := tmp.WriteString(e.cli.MCPConfigFile(endpoint)); err != nil {
 			_ = tmp.Close()
 			_ = os.Remove(tmp.Name())
 			stopAll()
-			r.notice(trigger, e.m.ID, "IDE tools unavailable this turn: "+err.Error())
+			r.alert(trigger, e.m.ID, "DHI's tools are unavailable this turn: "+err.Error())
 			return nil
 		}
 		_ = tmp.Close()
