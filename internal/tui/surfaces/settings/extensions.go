@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"sort"
 	"strings"
 	"time"
 
@@ -366,7 +365,7 @@ func (m *Model) onExtEvent(ev extEvent) {
 		}
 		st.plugins = ev.plugins
 		m.flash = ev.note
-		m.openAddPicker()
+		m.openAddPicker(false)
 		return
 	}
 	if m.dlg != nil && m.dkind == dlgExtSource {
@@ -379,7 +378,7 @@ func (m *Model) onExtEvent(ev extEvent) {
 	if ev.bundle.Marketplace != nil { // a marketplace: pick one of its plugins
 		ev.bundle.Close()
 		st.plugins = ev.bundle.Marketplace.Plugins
-		m.openAddPicker()
+		m.openAddPicker(true) // the user named this catalog: show all of it
 		return
 	}
 	st.bundle, st.scope = ev.bundle, ev.scope
@@ -395,7 +394,11 @@ func (m *Model) openInstallConfirm() {
 			lines = append(lines, theme.TextMuted().Render("its "+strings.Join(b.Plugin.Unused, ", ")+" are not used by DHI"))
 		}
 	}
-	lines = append(lines, theme.TextDim().Render("from "+b.Source.String()+pinned(b.Commit)), "")
+	lines = append(lines, theme.TextDim().Render("from "+b.Source.String()+pinned(b.Commit)))
+	if len(b.Servers) > 0 {
+		lines = append(lines, publisherLine(b))
+	}
+	lines = append(lines, "")
 	scripts := false
 	for _, c := range b.Skills {
 		lines = append(lines, theme.AccentText().Render("skill "+c.Skill.Slug)+theme.TextDim().Render(" — "+kit.ClipEllipsis(c.Skill.Description, 60)))
@@ -431,6 +434,18 @@ func (m *Model) openInstallConfirm() {
 	}
 	m.openFormDialog(title, dlgExtConfirm, "", fields...)
 	m.dlgExtra = append([]string{""}, lines...)
+}
+
+// publisherLine says whose integration this is, or that nobody checked.
+func publisherLine(b *install.Bundle) string {
+	v, ok := install.VendorOf(b.Source)
+	if !ok {
+		return theme.WarningText().Render("⚠ publisher not checked by DHI: install it only if you trust the source")
+	}
+	if err := v.Check(b.Servers); err != nil {
+		return theme.WarningText().Render("⚠ not official: " + err.Error())
+	}
+	return theme.SuccessText().Render("✓ official: published by " + v.Company + ", on its own servers")
 }
 
 func pinned(commit string) string {
@@ -626,10 +641,10 @@ func (m *Model) loadPlugins(refresh bool) {
 		return
 	}
 	if len(m.extState.plugins) > 0 && !refresh {
-		m.openAddPicker()
+		m.openAddPicker(false)
 		return
 	}
-	m.flash = "loading the official plugins…"
+	m.flash = "loading the plugin catalog…"
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
@@ -658,30 +673,29 @@ func (m *Model) loadPlugins(refresh bool) {
 	}()
 }
 
-// featured are the vendors' own plugins shown first in the picker.
-var featured = []string{"atlassian", "slack", "zoom-plugin", "linear", "notion", "github", "gitlab", "asana", "figma", "sentry"}
-
-func (m *Model) openAddPicker() {
+// openAddPicker lists what can be added. A catalog holds far more than the
+// companies' own plugins, so the rest stays behind one row until asked for,
+// and is never called official (F-207).
+func (m *Model) openAddPicker(all bool) {
 	var items []kit.PaletteItem
 	items = append(items,
 		kit.PaletteItem{Group: "add", Title: "a server by URL", Hint: "https://…", Data: "url"},
 		kit.PaletteItem{Group: "add", Title: "a pasted mcpServers snippet", Hint: "JSON", Data: "snippet"},
 		kit.PaletteItem{Group: "add", Title: "skills from GitHub, a git URL or a folder", Hint: "SKILL.md", Data: "skills"})
-	rank := map[string]int{}
-	for i, n := range featured {
-		rank[n] = i + 1
-	}
-	plugins := append([]install.PluginEntry(nil), m.extState.plugins...)
-	sort.SliceStable(plugins, func(i, j int) bool {
-		ri, rj := rank[plugins[i].Name], rank[plugins[j].Name]
-		if (ri > 0) != (rj > 0) {
-			return ri > 0
+	var rest []kit.PaletteItem
+	for _, p := range m.extState.plugins {
+		if v, ok := install.VendorOf(p.Source); ok {
+			items = append(items, kit.PaletteItem{Group: "official", Title: v.Company + " — " + p.Description, Hint: "by " + v.Company, Data: p})
+			continue
 		}
-		return ri < rj
-	})
-	for _, p := range plugins {
-		p := p
-		items = append(items, kit.PaletteItem{Group: orDash(p.Category), Title: p.Name + " — " + p.Description, Data: p})
+		rest = append(rest, kit.PaletteItem{Group: "not checked by DHI", Title: p.Name + " — " + p.Description, Data: p})
+	}
+	switch {
+	case all:
+		items = append(items, rest...)
+	case len(rest) > 0:
+		items = append(items, kit.PaletteItem{Group: "more", Title: "show " + kit.Count(len(rest), "other plugin"),
+			Hint: "publishers not checked by DHI", Data: "more"})
 	}
 	pal := kit.NewPalette(items)
 	pal.Title, pal.Noun = "add an integration", "choices"
@@ -703,6 +717,8 @@ func (m *Model) pickerKey(key string) {
 		m.openPluginInstall(d)
 	case string:
 		switch d {
+		case "more":
+			m.openAddPicker(true)
 		case "url":
 			m.openFormDialog("add a server by URL", dlgServerURL, "",
 				kit.NewTextField("name       ", ""),

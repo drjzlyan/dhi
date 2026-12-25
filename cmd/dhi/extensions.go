@@ -145,8 +145,8 @@ func officialMarketplace(ctx context.Context) (*install.Marketplace, error) {
 	return m, err
 }
 
-// official are the vendors' own plugins setup offers (names in
-// anthropics/claude-plugins-official, published by each vendor).
+// official are the vendors' own plugins setup offers. install.Vendors says
+// what makes each one official, and setupIntegration refuses any that is not.
 var official = []wizard.IntegrationRow{
 	{Name: "Atlassian", Plugin: "atlassian", Description: "Jira and Confluence: search and create issues, read and write pages, plan sprints.",
 		SignIn: "Sign in with your Atlassian account when a bot first uses it."},
@@ -190,11 +190,18 @@ func setupIntegration(ctx context.Context, root, plugin, who string) (string, er
 	if !ok {
 		return "", fmt.Errorf("%s is not in the official marketplace", plugin)
 	}
+	vendor, ok := install.VendorOf(entry.Source)
+	if !ok {
+		return "", fmt.Errorf("the catalog's %s plugin now comes from %s, which DHI does not know as the company's own; nothing was installed", plugin, entry.Source)
+	}
 	b, err := install.Preview(ctx, entry.Source, gitcore.CloneAt, os.TempDir())
 	if err != nil {
 		return "", err
 	}
 	defer b.Close()
+	if err := vendor.Check(b.Servers); err != nil {
+		return "", fmt.Errorf("%w; nothing was installed", err)
+	}
 	sc := workspaceScope(root)
 	res, err := install.Apply(b, sc, nil, false)
 	if err != nil {
@@ -286,7 +293,11 @@ func skillSearch(q string) ([]dhitools.SkillHit, error) {
 	}
 	var out []dhitools.SkillHit
 	for _, p := range m.Search(q) {
-		out = append(out, dhitools.SkillHit{Name: p.Name, Description: p.Description})
+		by := "publisher not checked by DHI"
+		if v, ok := install.VendorOf(p.Source); ok {
+			by = "official, by " + v.Company
+		}
+		out = append(out, dhitools.SkillHit{Name: p.Name, Description: p.Description + " (" + by + ")"})
 	}
 	return out, nil
 }

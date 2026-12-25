@@ -190,3 +190,32 @@ func TestSetupSectionReRunsAnyStep(t *testing.T) {
 		t.Fatalf("resets = %d", resets)
 	}
 }
+
+// F-207: only the companies' own plugins are listed as official; the rest
+// of a catalog waits behind one row and says nobody checked it.
+func TestAddPickerShowsOfficialFirst(t *testing.T) {
+	m, _ := extSurface(t)
+	for m.sec != secIntegrations {
+		feed(m, "]")
+	}
+	m.extState.plugins = []install.PluginEntry{
+		{Name: "slack", Description: "a copy", Source: install.Source{URL: "https://github.com/someone/slack-mcp-plugin.git"}},
+		{Name: "slack", Description: "messages", Source: install.Source{URL: "https://github.com/slackapi/slack-mcp-plugin.git"}},
+	}
+	feed(m, "+")
+	view := ansi.Strip(m.View())
+	if !strings.Contains(view, "Slack — messages") || !strings.Contains(view, "show 1 other plugin") || strings.Contains(view, "a copy") {
+		t.Fatalf("picker:\n%s", view)
+	}
+	for _, r := range "show 1 other" {
+		k := string(r)
+		if r == ' ' {
+			k = "space"
+		}
+		feed(m, k)
+	}
+	feed(m, "enter")
+	if view = ansi.Strip(m.View()); !strings.Contains(view, "a copy") || !strings.Contains(view, "not checked by DHI") {
+		t.Fatalf("the rest:\n%s", view)
+	}
+}
