@@ -239,6 +239,13 @@ func (m *Model) inboxJump(it inbox.Item) {
 // rail count: the number of OPEN attention items — snoozed ones are
 // parked, not urgent (F-017 §Part D).
 func (m *Model) AttentionCount() int {
+	if m.officeOn() && !m.office.at.IsZero() && m.now().Sub(m.office.at) < crewTick {
+		return m.office.waiting // the office draws often; the inbox reads files
+	}
+	return m.countAttention()
+}
+
+func (m *Model) countAttention() int {
 	n := 0
 	for _, it := range m.inboxItems() {
 		if it.Snoozed.IsZero() {

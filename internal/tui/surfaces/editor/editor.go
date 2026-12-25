@@ -317,6 +317,7 @@ type Model struct {
 	nowFn          func() time.Time            // blame ages; nil = time.Now (tests pin it)
 	ec             *editorconfig.Resolver      // .editorconfig lookups, cached per folder (F-160)
 	formatOnSave   bool                        // :set fmt|nofmt; default on (Go + live server only)
+	pairNext       string                      // pair with them once a file is picked (F-208)
 	pairAgent      string                      // pairing partner (F-038); "" = no session
 	taskPick       *kit.Palette                // :task picker (modeTasks, F-146)
 	taskDiags      map[string][]lsp.Diagnostic // problems from the last task's output (F-146)
@@ -2324,7 +2325,7 @@ func (m *Model) openFind() {
 	if m.items == nil {
 		m.items = fuzzy.NewIndex(indexFiles(m.roots, indexCap))
 	}
-	m.query = nil
+	m.query, m.pairNext = nil, ""
 	m.mode = modeFind
 	m.applyQuery()
 }
@@ -2463,6 +2464,10 @@ func (m *Model) pickResult() bool {
 		}
 	}
 	m.open(&node{kind: nodeFile, path: abs, name: filepath.Base(abs)})
+	if who := m.pairNext; who != "" {
+		m.pairNext = ""
+		m.pairWith(who)
+	}
 	m.mode = modeNav
 	return true
 }
@@ -2475,7 +2480,11 @@ func (m *Model) findView() string {
 		body = append(body, theme.TextDim().Render("  no matches"))
 	}
 	body = append(body, splitLines(m.findList.View())...)
-	return m.promptOver("find a file", body, min(64, m.width-2), "enter open · esc cancel · type to filter")
+	title := "find a file"
+	if m.pairNext != "" {
+		title += " to pair on with " + m.pairNext
+	}
+	return m.promptOver(title, body, min(64, m.width-2), "enter open · esc cancel · type to filter")
 }
 
 // promptOver draws a prompt box over the editor: what you were looking at

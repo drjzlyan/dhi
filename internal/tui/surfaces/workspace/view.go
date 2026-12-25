@@ -30,6 +30,11 @@ func (m *Model) View() string {
 	if m.ws == nil {
 		return branding.NoWorkspace(m.width, m.height, m.version)
 	}
+	if m.officeOn() && !m.modalOpen() {
+		strip := kit.ClipEllipsis(m.sectionStrip(), m.width)
+		m.hits.SetOrigin(0, 1)
+		return strip + "\n" + m.officeBody(m.width, m.height-1)
+	}
 	m.syncUnread()
 	if m.width < kit.WDock {
 		return m.compactBody()
@@ -65,7 +70,7 @@ func (m *Model) Click(x, y int) bool {
 	if m.modalOpen() {
 		return false // a dialog owns the screen; keys close it
 	}
-	if m.width >= kit.WDock && x < railWidth {
+	if m.width >= kit.WDock && x < railWidth && !m.officeOn() {
 		rail := &kit.Rail{Rows: make([]kit.RailRow, secCount), Active: int(m.sec), Width: railWidth, Height: m.height}
 		if i, ok := rail.RowAt(y); ok {
 			m.selectSection(sectionID(i))

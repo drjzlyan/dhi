@@ -683,3 +683,19 @@ func TestSelectProposalFocusesSessionsPane(t *testing.T) {
 		t.Fatal("SelectProposal succeeded without a store")
 	}
 }
+
+// F-208: the office's Ideate button and its meeting room.
+func TestVisit(t *testing.T) {
+	m, _, _, _, _ := newSurface(t)
+	if !m.Visit("") || m.sec != secSessions || m.form.kind != fNone {
+		t.Fatal("the meeting room does not open the sessions")
+	}
+	if !m.Visit("forge") || m.form.kind != fNewSession || m.form.fields[2].text() != "forge" {
+		t.Fatalf("no new session with forge invited: %+v", m.form)
+	}
+	m.form = formState{}
+	s := createSession(t, m, "launch", "the launch", "forge")
+	if m.sec = secSessions; !m.Visit("forge") || m.openID != s.ID || m.sec != secTranscript {
+		t.Errorf("did not open the session forge is in: %q", m.openID)
+	}
+}

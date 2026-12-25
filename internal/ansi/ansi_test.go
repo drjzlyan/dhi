@@ -1,6 +1,8 @@
 package ansi
 
 import (
+	"math/rand"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -121,5 +123,29 @@ func TestCellsTracksBackgroundAndReverse(t *testing.T) {
 	in := "a\x1b[44mb\x1b[0mc\x1b[7md\x1b[27me漢"
 	if g := bgOf(Cells(in)); g != ".#.#..." {
 		t.Fatalf("Cells = %s", g)
+	}
+}
+
+// The scanner finds exactly what the pattern it replaced found (F-208).
+func TestScannerMatchesThePattern(t *testing.T) {
+	re := regexp.MustCompile(`\x1b\[[0-9;:?]*[a-zA-Z]|\x1b\][^\x07]*\x07|\x1b[()][0-9A-B]`)
+	parts := []string{"\x1b", "[", "]", "(", ")", "0", "7", ";", ":", "?", "m", "K", "A", "B", "C", "\x07", "\n", "é", "日", " ", "x", "\xff", "\x1b[38;2;1;2;3m"}
+	r := rand.New(rand.NewSource(1))
+	for range 200000 {
+		var b strings.Builder
+		for range r.Intn(9) {
+			b.WriteString(parts[r.Intn(len(parts))])
+		}
+		s := b.String()
+		if got, want := Strip(s), re.ReplaceAllString(s, ""); got != want {
+			t.Fatalf("Strip(%q) = %q, want %q", s, got, want)
+		}
+		want := 0
+		if loc := re.FindStringIndex(s); loc != nil && loc[0] == 0 {
+			want = loc[1]
+		}
+		if got := seqLen(s); got != want {
+			t.Fatalf("seqLen(%q) = %d, want %d", s, got, want)
+		}
 	}
 }

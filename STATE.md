@@ -1,5 +1,13 @@
 # STATE — current position
 
+### Session 76 (F-207, F-208; PR #40 `official-integrations`, branch `office` on top of it)
+
+- User asked for official integrations only, open-source readiness, and "your virtual office". No new version until the user asks.
+- F-207: `install.Vendors` is the list of companies and hosts; recheck with `DHI_LIVE_VENDORS=1`.
+- F-208: `internal/tui/office` is the simulation (pixels, no app knowledge); `workspace/officeview.go` maps live turns to it. CREW's list tests set `office.list = true`. `lookSalt` was picked so the starter names look different.
+- F-208 gotcha: anything `View` calls runs ten times a second in the office. File reads belong in `officeWalls` (once a second).
+- Next: onboarding that configures everything from one description (teamgen draft plus integrations), then personalities, memory and initiative. How much agents may start alone is the user's decision, still open.
+
 ### Session 75 (M40 F-189…F-195, branch `m40`; M39 merged as PR #25)
 
 - User asked: merge the fixes, build the recommended features (live crew, team from a description, skill recommendations, Cloudflare-like MCP calling, memory recall) and make the UI something builders come back to.
