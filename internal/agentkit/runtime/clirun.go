@@ -593,6 +593,11 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 	for _, kv := range runEnv {
 		cmd.Env = setEnv(cmd.Env, kv)
 	}
+	if r.cfg.SandboxGitConfig != nil && sbx.Name() == "bubblewrap" {
+		if p := r.cfg.SandboxGitConfig(ctx); p != "" {
+			cmd.Env = setEnv(cmd.Env, "GIT_CONFIG_GLOBAL="+p)
+		}
+	}
 	if e.cli.OwnMCPEnv != nil {
 		kvs, err := e.cli.OwnMCPEnv(ownMCPOff, in.mcpEndpoint)
 		if err != nil {

@@ -26,7 +26,7 @@ func TestOpencodeSwitchesOffEveryServerButDHIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	env, err := opencodeOwnMCPEnv(off, "http://127.0.0.1:9/mcp")
-	want := `OPENCODE_CONFIG_CONTENT={"mcp":{"dhi":{"enabled":true,"type":"remote","url":"http://127.0.0.1:9/mcp"},"off":{"enabled":false},"user":{"enabled":false}}}`
+	want := `OPENCODE_CONFIG_CONTENT={"mcp":{"dhi":{"enabled":true,"oauth":false,"type":"remote","url":"http://127.0.0.1:9/mcp"},"off":{"enabled":false},"user":{"enabled":false}}}`
 	if err != nil || len(env) != 1 || env[0] != want {
 		t.Fatalf("env = %q %v", env, err)
 	}

@@ -322,3 +322,25 @@ func TestNeverRunCLIEndsWithTheFix(t *testing.T) {
 		t.Fatalf("last = %+v", last)
 	}
 }
+
+// Under bubblewrap git reads the identity file DHI wrote; elsewhere the
+// user's own config is readable and nothing is replaced (F-205).
+func TestSandboxGitConfigReachesOnlyBubblewrap(t *testing.T) {
+	for _, c := range []struct {
+		sb   sandbox.Sandbox
+		want string
+	}{{bwrapPass{}, "/id/file"}, {netPass{}, ""}} {
+		out := filepath.Join(t.TempDir(), "env")
+		h := newHarnessMulti(t, baseDoc(), map[string]string{"claude": "#!/bin/sh\nprintf %s \"$GIT_CONFIG_GLOBAL\" > " + out + "\n"})
+		h.rt.agents["scout"].guard.Sandbox = c.sb
+		cli := *h.rt.agents["scout"].cli
+		cli.StateRoot = nil
+		h.rt.agents["scout"].cli = &cli
+		h.rt.cfg.SandboxGitConfig = func(context.Context) string { return "/id/file" }
+		trig := mustPost(t, h, bus.Message{Channel: "#general", Author: bus.Human, Text: "@scout hi"})
+		_ = h.rt.Turn(context.Background(), "scout", trig)
+		if b, err := os.ReadFile(out); err != nil || string(b) != c.want {
+			t.Errorf("%s: %q %v, want %q", c.sb.Name(), b, err, c.want)
+		}
+	}
+}

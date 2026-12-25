@@ -252,7 +252,7 @@ func runTUI() (relaunch bool) {
 	// Clone, fetch and push go through the user's git: their ssh keys,
 	// agent, credential helpers and insteadOf rules (F-112).
 	gitcore.SetNetwork(gitRunner)
-	runRunner = execRunner{envFn: func() []string { return runTmpEnv(hostenv.Env(), ws) }, timeout: 5 * time.Minute, sandbox: guardWorkspace(decision.Sandbox, ws)}
+	runRunner = execRunner{envFn: func() []string { return runTmpEnv(hostenv.Env(), ws) }, timeout: 5 * time.Minute, sandbox: guardWorkspace(decision.Sandbox, ws), gitConfig: sandboxGitConfig(ws, gitRunner)}
 	edOpts = append(edOpts, editor.WithSearcher(rgSearcher))
 	if gitRunner != nil {
 		edOpts = append(edOpts, editor.WithGit(gitRunner)) // F-121: diff, hunks, branches, blame
@@ -1440,6 +1440,8 @@ type execRunner struct {
 	envFn   func() []string // read per run when set (F-109)
 	timeout time.Duration
 	sandbox sandbox.Sandbox
+	// gitConfig is the identity file for a sandbox that hides ~/.gitconfig.
+	gitConfig func(context.Context) string
 }
 
 // runTmpEnv points the run/verify runner's TMPDIR at <ws>/.dhi/tmp/run:
@@ -1521,6 +1523,11 @@ func (r execRunner) RunEnv(ctx context.Context, dir string, argv []string, allow
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir
 	cmd.Env = append(append([]string(nil), base...), extra...)
+	if r.gitConfig != nil && r.sandbox != nil && r.sandbox.Name() == "bubblewrap" {
+		if p := r.gitConfig(ctx); p != "" {
+			cmd.Env = hostenv.With(cmd.Env, "GIT_CONFIG_GLOBAL", p)
+		}
+	}
 	cmd.WaitDelay = 500 * time.Millisecond
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
@@ -1576,7 +1583,8 @@ func guardWorkspace(sb sandbox.Sandbox, ws *workspace.Workspace) sandbox.Sandbox
 		filepath.Join(ws.Root, worktrees.TasksDir) + "/*",
 		filepath.Join(ws.Root, worktrees.ReviewsDir) + "/*",
 		filepath.Join(dhi, "sessions"),
-		filepath.Join(ws.Root, workspace.DirTmp), // private TMPDIRs (F-086)
+		filepath.Join(ws.Root, workspace.DirTmp),   // private TMPDIRs (F-086)
+		filepath.Join(ws.Root, workspace.DirCache), // tool caches the user does not have (F-113)
 	}
 	for _, d := range reopen {
 		_ = os.MkdirAll(strings.TrimSuffix(d, "/*"), 0o755) // bubblewrap binds only existing paths
@@ -1710,7 +1718,9 @@ func newAgentRuntime(ws *workspace.Workspace, b *bus.Bus, sb sandbox.Sandbox, cl
 		Approvals: approvals,
 		Redact:    secretRedactor.Func(),
 		PushGuard: pushGuard(ws),
-		Secrets:   secretStore(),
+
+		SandboxGitConfig: sandboxGitConfig(ws, gitRunner),
+		Secrets:          secretStore(),
 		// Host agent CLIs (F-013/ADR-0012/0013): DHI ships no model
 		// engine of its own; every rostered agent thinks through one of
 		// these, resolved on the host PATH. Absent CLIs refuse roster
@@ -2110,6 +2120,23 @@ func pushGuard(ws *workspace.Workspace) string {
 		return ""
 	}
 	return p
+}
+
+// sandboxGitConfig returns a writer for the git config agents read when
+// the sandbox hides ~/.gitconfig (F-205). It sits in .dhi/hooks: agents
+// cannot write there and it stays out of version control.
+func sandboxGitConfig(ws *workspace.Workspace, r *gitcore.Runner) func(context.Context) string {
+	if ws == nil || r == nil {
+		return nil
+	}
+	return func(ctx context.Context) string {
+		p, err := gitcore.WriteSandboxConfig(ctx, r, filepath.Join(ws.Root, workspace.DHIDir, "hooks", "agent-gitconfig"), memberDirs(ws))
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "dhi: git identity for agents:", err)
+			return ""
+		}
+		return p
+	}
 }
 
 // nonEmpty drops empty paths.
