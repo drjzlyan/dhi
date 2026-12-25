@@ -47,6 +47,11 @@ func opencodeOwnMCPOff(config []byte) (string, error) {
 
 // opencodeOwnMCPEnv is the run's override: the user's and the repo's servers
 // off, DHI's on. Entries merge, so DHI's names every field it needs.
+//
+// oauth is false because DHI's endpoint has no login. Looking for one takes
+// opencode's mcp-auth lock, and a run DHI stops (a move into a worktree)
+// leaves that lock behind: the next run waited 60 s for it and then came up
+// with none of DHI's tools (F-205, measured on 1.19.0).
 func opencodeOwnMCPEnv(off, endpoint string) ([]string, error) {
 	var cfg struct {
 		MCP map[string]any `json:"mcp"`
@@ -55,7 +60,7 @@ func opencodeOwnMCPEnv(off, endpoint string) ([]string, error) {
 		return nil, fmt.Errorf("opencode: %w", err)
 	}
 	if endpoint != "" {
-		cfg.MCP["dhi"] = map[string]any{"type": "remote", "url": endpoint, "enabled": true}
+		cfg.MCP["dhi"] = map[string]any{"type": "remote", "url": endpoint, "enabled": true, "oauth": false}
 	}
 	b, err := json.Marshal(cfg)
 	if err != nil {

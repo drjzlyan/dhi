@@ -19,7 +19,7 @@ import (
 func WriteSandboxConfig(ctx context.Context, r *Runner, path string, repos []string) (string, error) {
 	get := func(dir string) Identity {
 		read := func(key string) string {
-			out, _, err := r.Run(ctx, dir, "config", "--global", "--includes", "--get", key)
+			out, _, err := r.Run(ctx, dir, "config", "--get", key)
 			if err != nil {
 				return ""
 			}
@@ -27,8 +27,9 @@ func WriteSandboxConfig(ctx context.Context, r *Runner, path string, repos []str
 		}
 		return Identity{Name: read("user.name"), Email: read("user.email")}
 	}
-	home, _ := os.UserHomeDir()
-	base := get(home)
+	// "/" is in no repo, so this is the identity outside any project. All
+	// levels count (--global would miss ~/.config/git/config).
+	base := get("/")
 	files := map[string]string{}
 	var body strings.Builder
 	body.WriteString("# Written by DHI for agents in the sandbox: your git name and email only.\n")

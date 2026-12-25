@@ -102,7 +102,7 @@ var OpenCode = &CLI{
 	MCPConfigEnv: "OPENCODE_CONFIG",
 	MCPConfigFile: func(endpoint string) string {
 		return fmt.Sprintf(
-			`{"$schema":"https://opencode.ai/config.json","mcp":{"dhi":{"type":"remote","url":%q,"enabled":true}}}`,
+			`{"$schema":"https://opencode.ai/config.json","mcp":{"dhi":{"type":"remote","url":%q,"enabled":true,"oauth":false}}}`,
 			endpoint)
 	},
 	ListOwnMCP: opencodeListOwnMCP,

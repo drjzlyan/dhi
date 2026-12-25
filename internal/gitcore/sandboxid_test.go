@@ -63,6 +63,30 @@ func TestWriteSandboxConfig(t *testing.T) {
 		t.Fatalf("more than the identity crossed:\n%s", out)
 	}
 
+	// Agents commit in linked worktrees, whose git dir is inside the member's.
+	if _, _, err := in.Run(ctx, work, "commit", "-q", "--allow-empty", "-m", "x"); err != nil {
+		t.Fatal(err)
+	}
+	tree := filepath.Join(dir, "tree")
+	if _, _, err := in.Run(ctx, work, "worktree", "add", "-q", tree); err != nil {
+		t.Fatal(err)
+	}
+	if id, err := ResolveIdentity(ctx, NewRunner(bin, append(env(path), "GIT_DIR="+filepath.Join(work, ".git", "worktrees", "tree")))); err != nil || id.Email != "me@job.example" {
+		t.Errorf("worktree: %+v %v", id, err)
+	}
+
+	// An identity that lives in git's other global file counts too.
+	xdg := filepath.Join(dir, "xdg")
+	if err := os.MkdirAll(filepath.Join(xdg, "git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write("xdg/git/config", "[user]\n\tname = X\n\temail = x@x.example\n")
+	write(".gitconfig", "[core]\n\tpager = cat\n")
+	two := NewRunner(bin, []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "GIT_CONFIG_NOSYSTEM=1", "XDG_CONFIG_HOME=" + xdg})
+	if p, err := WriteSandboxConfig(ctx, two, filepath.Join(dir, "two", "c"), []string{plain}); p == "" || err != nil {
+		t.Errorf("~/.config/git/config was not read: %q %v", p, err)
+	}
+
 	none := NewRunner(bin, env(write("empty.cfg", "")))
 	if p, err := WriteSandboxConfig(ctx, none, filepath.Join(dir, "none", "c"), []string{plain}); p != "" || err != nil {
 		t.Fatalf("no identity: %q %v", p, err)
