@@ -503,7 +503,7 @@ func runTUI() (relaunch bool) {
 		},
 		OpenCrew: func() {
 			if appRef != nil {
-				appRef.ShowCrew()
+				appRef.ShowResults()
 			}
 		},
 	}))

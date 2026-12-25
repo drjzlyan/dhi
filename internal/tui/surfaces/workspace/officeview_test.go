@@ -11,6 +11,7 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/live"
 	"github.com/drjzlyan/dhi/internal/agentkit/tools"
 	"github.com/drjzlyan/dhi/internal/ansi"
+	"github.com/drjzlyan/dhi/internal/tasks"
 	"github.com/drjzlyan/dhi/internal/tui/office"
 	"github.com/drjzlyan/dhi/internal/tui/theme"
 )
@@ -94,7 +95,7 @@ func TestOfficeDoorsByKey(t *testing.T) {
 		t.Errorf("doors: %s", got)
 	}
 	m.HandleKey("t")
-	if m.sec != secBoard || m.boardFilter != "forge" {
+	if m.sec != secBoard || m.boardFilter != "@forge" {
 		t.Errorf("t: section %v, filter %q", m.sec, m.boardFilter)
 	}
 	m.sec = secCrew
@@ -182,7 +183,16 @@ func TestOfficeAnswersOnlyWhatItShows(t *testing.T) {
 		t.Fatal("n did not answer")
 	}
 
-	_ = ask(t, m, "atlas", strings.Repeat("a very long command ", 100))
+	long := "curl https://example.com/" + strings.Repeat("abcdefgh", 60) + "END"
+	_ = ask(t, m, "forge", long)
+	m.pickAgent("forge")
+	if v = ansi.Strip(m.View()); !strings.Contains(strings.NewReplacer("\n", "", " ", "").Replace(v), strings.ReplaceAll(long, " ", "")) {
+		t.Errorf("part of an unbroken command is hidden:\n%s", v)
+	}
+	m.HandleKey("n")
+	m.pickAgent("atlas")
+
+	_ = ask(t, m, "atlas", strings.Repeat("x", 3000))
 	if v = ansi.Strip(m.View()); !strings.Contains(v, "press u") {
 		t.Fatalf("a long request does not point to the inbox:\n%s", v)
 	}
@@ -212,6 +222,14 @@ func TestOfficeClock(t *testing.T) {
 	if m.onOfficeTick(officeTickMsg{gen: m.office.gen}) != nil || m.office.ticking {
 		t.Error("the clock runs although nobody draws the office")
 	}
+	// The shell asks every view for work after every message, also this one
+	// while the editor is on screen.
+	if m.officeStart() != nil {
+		t.Error("the clock starts again although nobody draws the office")
+	}
+	if m.View(); m.officeStart() == nil {
+		t.Error("the clock stays off on return")
+	}
 }
 
 func TestOfficeGivesWayToTheList(t *testing.T) {
@@ -231,5 +249,40 @@ func TestOfficeGivesWayToTheList(t *testing.T) {
 	m.Update(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
 	if !m.officeOn() {
 		t.Error("the office stays off")
+	}
+}
+
+// A finished card selected in the list must not take the office's keys.
+func TestOfficeKeysAreAboutTheAgentShown(t *testing.T) {
+	m, f, _ := officeSurface(t)
+	m.live.sel, m.live.drawn = "csv-export", "csv-export"
+	if m.HandleKey("x"); len(f.stopped) != 1 {
+		t.Error("x did not stop the agent on the card")
+	}
+	m.live.sel, m.live.drawn = "csv-export", "csv-export"
+	m.View()
+	if m.HandleKey("enter"); m.sec != secChannels || m.live.sel == "csv-export" {
+		t.Errorf("enter acted on %q", m.live.sel)
+	}
+}
+
+func TestResultsOpenTheListOnce(t *testing.T) {
+	m, _, _ := officeSurface(t)
+	if !m.ShowResults() || m.officeOn() {
+		t.Fatal("results do not open the list")
+	}
+	if m.HandleKey("w"); !m.officeOn() {
+		t.Error("w does not lead to the office")
+	}
+	m.ShowResults()
+	if m.ShowCrew(); !m.officeOn() {
+		t.Error("the choice of view did not survive")
+	}
+}
+
+func TestTasksFilterIsTheAssigneeOnly(t *testing.T) {
+	uri, sec := tasks.Task{Slug: "a", Assignee: "uri"}, tasks.Task{Slug: "security", Title: "Security review", Assignee: "ada"}
+	if !boardMatches(uri, "@uri") || boardMatches(sec, "@uri") || !boardMatches(sec, "uri") {
+		t.Error("@uri must match the assignee and nothing else")
 	}
 }

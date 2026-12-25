@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,6 +31,8 @@ const (
 type officeView struct {
 	sim     *office.Office
 	list    bool // the list instead, chosen with w
+	results bool // the list for this visit only: you came to see results
+	away    bool // nobody draws the office: the clock waits for the next frame
 	plain   bool // the terminal has too few colours
 	busy    bool // somebody works
 	ticking bool
@@ -49,14 +52,14 @@ type officeTickMsg struct{ gen int }
 
 // officeOn reports whether CREW shows the office at the current size.
 func (m *Model) officeOn() bool {
-	return m.sec == secCrew && m.trace == nil && m.replay == nil && !m.office.list && !m.office.plain &&
+	return m.sec == secCrew && m.trace == nil && m.replay == nil && !m.office.list && !m.office.results && !m.office.plain &&
 		m.width >= office.MinCols && m.height >= office.MinRows+officeCard+2 && len(m.officeIDs()) > 0
 }
 
 // officeToggle switches between the office and the list. The list opens on
 // finished work you have not seen, when there is some.
 func (m *Model) officeToggle() {
-	m.office.list = !m.office.list
+	m.office.list, m.office.results = !m.office.list && !m.office.results, false
 	switch {
 	case m.office.list && m.office.news > 0:
 		m.live.sel, m.live.drawn = "", ""
@@ -175,11 +178,11 @@ func (m *Model) officeScene(rows []crewRow, cur int) office.Scene {
 	s := office.Scene{Board: o.board, Waiting: o.waiting, Sessions: o.sessions, News: o.news, Hour: m.now().Hour()}
 	o.busy = false
 	for i, r := range rows {
-		a := office.Agent{ID: r.agent, Name: displayName(r.agent), State: officeState(r, o.reviews)}
+		a := office.Agent{ID: r.agent, Name: m.agentName(r.agent), State: officeState(r, o.reviews)}
 		switch a.State {
 		case office.Ready, office.Queued:
 		case office.Asking:
-			a.Doing = r.ask.Describe()
+			a.Doing = "needs you"
 		default:
 			a.Doing, o.busy = crewDoing(r.turn), true
 		}
@@ -191,7 +194,11 @@ func (m *Model) officeScene(rows []crewRow, cur int) office.Scene {
 	return s
 }
 
-func displayName(id string) string {
+// agentName is what the agent is called, else its id with a capital.
+func (m *Model) agentName(id string) string {
+	if a, ok := m.roster.Manifest(id); ok && a.Name != "" {
+		return a.Name
+	}
 	if id == "" {
 		return id
 	}
@@ -202,7 +209,7 @@ func displayName(id string) string {
 
 // officeStart starts the animation when the office came on screen.
 func (m *Model) officeStart() tea.Cmd {
-	if m.office.ticking || !theme.Motion || m.ws == nil || !m.officeOn() {
+	if m.office.ticking || m.office.away || !theme.Motion || m.ws == nil || !m.officeOn() {
 		return nil
 	}
 	m.office.ticking = true
@@ -224,7 +231,9 @@ func (m *Model) onOfficeTick(msg officeTickMsg) tea.Cmd {
 		return nil
 	}
 	if !theme.Motion || !m.officeOn() || m.now().Sub(m.office.seen) > time.Second {
-		m.office.ticking = false
+		// Another view is on screen although CREW is still this one's section:
+		// only a drawn frame may start the clock again.
+		m.office.ticking, m.office.away = false, true
 		return nil
 	}
 	if m.office.sim != nil {
@@ -234,6 +243,18 @@ func (m *Model) onOfficeTick(msg officeTickMsg) tea.Cmd {
 }
 
 // ---- keys ----
+
+// officeOnly drops a finished card selected in the list: the office's card,
+// and so its keys, are always about an agent.
+func (m *Model) officeOnly() {
+	if ids := m.officeIDs(); !slices.Contains(ids, m.live.sel) && !slices.Contains(ids, m.live.drawn) {
+		m.live.sel = ""
+		rows, cur := m.officeRows()
+		m.live.drawn = rows[cur].agent
+	} else if !slices.Contains(ids, m.live.sel) {
+		m.live.sel = ""
+	}
+}
 
 // officeKey handles the office's own keys; ok is false for the ones CREW's
 // list handles the same way (answer, chat, trace, stop).
@@ -308,7 +329,7 @@ func (m *Model) pickAgent(id string) {
 
 // openTasksOf shows the board with this agent's cards.
 func (m *Model) openTasksOf(id string) {
-	m.card, m.boardFilter = nil, id
+	m.card, m.boardFilter = nil, "@"+id
 	m.selectSection(secBoard)
 }
 
@@ -352,7 +373,7 @@ func (m *Model) officeHints() []string {
 
 // officeBody fills the whole view under the section strip.
 func (m *Model) officeBody(w, h int) string {
-	m.live.seen, m.office.seen = m.now(), m.now()
+	m.live.seen, m.office.seen, m.office.away = m.now(), m.now(), false
 	if m.office.sim == nil {
 		m.office.sim = office.New()
 	}
@@ -393,7 +414,7 @@ func (m *Model) officeCard(r crewRow, w int) ([]string, []kit.ButtonSpan) {
 	fill := func(s string) string {
 		return kit.PaintRow(" "+kit.ClipEllipsis(s, inner), w, theme.ElevatedBg())
 	}
-	title := theme.AccentText().Bold(true).Render(displayName(r.agent))
+	title := theme.AccentText().Bold(true).Render(m.agentName(r.agent))
 	if m.roster != nil {
 		if a, ok := m.roster.Manifest(r.agent); ok {
 			for _, s := range []string{a.Role, a.Persona} {
@@ -419,7 +440,7 @@ func (m *Model) officeCard(r crewRow, w int) ([]string, []kit.ButtonSpan) {
 
 	var bs []kit.Button
 	if r.ask != nil {
-		text := "Wants to " + r.ask.Describe()
+		text := "Asks: " + r.ask.Describe()
 		if r.ask.Reason != "" {
 			text += " — " + r.ask.Reason
 		}
@@ -440,7 +461,11 @@ func (m *Model) officeCard(r crewRow, w int) ([]string, []kit.ButtonSpan) {
 	} else {
 		out = append(out, fill(m.officeNow(r)))
 	}
-	bs = append(bs, kit.Button{Key: "enter", Label: "Chat", Focused: r.ask == nil},
+	chat := kit.Button{Key: "enter", Label: "Chat", Focused: true}
+	if r.ask != nil { // one suggested action at a time: the answer
+		chat.Focused, chat.Variant = false, theme.ButtonSecondary
+	}
+	bs = append(bs, chat,
 		kit.Button{Key: "t", Label: "Tasks", Variant: theme.ButtonSecondary},
 		kit.Button{Key: "i", Label: "Ideate", Variant: theme.ButtonSecondary},
 		kit.Button{Key: "p", Label: "Pair", Variant: theme.ButtonSecondary})
@@ -471,7 +496,7 @@ func (m *Model) officeNow(r crewRow) string {
 		if n := m.openCards(r.agent); n > 0 {
 			return theme.TextStyle().Render("Ready. ") + theme.TextDim().Render(kit.Count(n, "open card")+" assigned · "+m.crewLast(r.agent))
 		}
-		return theme.TextStyle().Render("Ready. ") + theme.TextDim().Render("Nothing assigned: write to "+displayName(r.agent)+", or give them a card · "+m.crewLast(r.agent))
+		return theme.TextStyle().Render("Ready. ") + theme.TextDim().Render("Nothing assigned: write to "+m.agentName(r.agent)+", or give them a card · "+m.crewLast(r.agent))
 	}
 	s := theme.InfoText().Render(crewDoing(r.turn))
 	if r.turn.Ask != "" {

@@ -216,7 +216,7 @@ func (d *drawer) table() {
 		s = plural(n, "ideation")
 	}
 	if !both {
-		d.label(x+2, (y+h-2)/2, w-4, s, on(p.Rug), false, &p.Rug)
+		d.label(x+2, (y+h-4)/2, w-4, s, on(p.Rug), false, &p.Rug)
 	} else {
 		d.label(x+2, (ty+4)/2, w-4, " "+s+" ", white, false, &p.DeskEdge)
 	}

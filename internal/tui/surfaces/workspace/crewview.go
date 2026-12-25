@@ -173,9 +173,17 @@ func (m *Model) ShowCrew() bool {
 		return false
 	}
 	m.trace, m.replay, m.sec, m.live.sel = nil, nil, secCrew, ""
-	if m.Fresh() != "" {
-		m.office.list = true // the list shows finished work in full (F-194)
+	m.office.results = false
+	return true
+}
+
+// ShowResults opens CREW on what got done (F-194: the start page's line),
+// in the list, which shows it in full. Your choice of view stays.
+func (m *Model) ShowResults() bool {
+	if !m.ShowCrew() {
+		return false
 	}
+	m.office.results = true
 	return true
 }
 
@@ -208,7 +216,7 @@ func (m *Model) onCrewTick(msg crewTickMsg) tea.Cmd {
 		return nil
 	}
 	if m.sec != secCrew || m.now().Sub(m.live.seen) > 3*crewTick {
-		m.live.ticking = false
+		m.live.ticking, m.office.results = false, false
 		return nil
 	}
 	m.live.frame++
@@ -253,8 +261,10 @@ func (m *Model) crewKey(key string) bool {
 		m.officeToggle()
 		return true
 	}
-	if m.officeOn() && m.officeKey(key) {
-		return true
+	if m.officeOn() {
+		if m.officeOnly(); m.officeKey(key) {
+			return true
+		}
 	}
 	rows := m.crewList()
 	c := m.crewCursor(rows)

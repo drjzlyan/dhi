@@ -1253,11 +1253,14 @@ func (m *Model) taskRows() []tasks.Task {
 
 // boardMatches reports whether a card matches the free-text board filter
 // (F-035): a case-insensitive substring over title, slug, assignee, epic
-// and labels.
+// and labels; "@name" is that assignee only.
 func boardMatches(tk tasks.Task, query string) bool {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" {
 		return true
+	}
+	if who, ok := strings.CutPrefix(q, "@"); ok { // exactly this assignee (F-208)
+		return strings.ToLower(tk.Assignee) == who
 	}
 	hay := strings.ToLower(strings.Join(append([]string{
 		tk.Title, tk.Slug, tk.Assignee, tk.Epic,
