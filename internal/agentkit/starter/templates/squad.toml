@@ -8,7 +8,7 @@ lead = "atlas"
 id = "atlas"
 name = "Atlas"
 role = "planner"
-persona = "mentor"
+persona = "candid"
 
 [[employee]]
 id = "forge"

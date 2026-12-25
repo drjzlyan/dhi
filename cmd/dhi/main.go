@@ -1058,7 +1058,6 @@ func newSetupEnv(cwd string, ws *workspace.Workspace, userCfg string,
 			return nil, err
 		}
 		opt := composeOptions(w, o)
-		opt.Persona = env.Profile.Principal("", "").Persona() // how you read sets their voice
 		tpls, err := starter.Compose(c, opt)
 		if err != nil {
 			return nil, err
@@ -1973,15 +1972,18 @@ func (hostToolchain) Missing(name string) (string, bool) {
 // as taken, so composed employees never collide with existing ones (F-079).
 func composeOptions(w *workspace.Workspace, o *agentkitOrg.Org) starter.Options {
 	taken := map[string]bool{}
+	var voices []string
 	if roster, err := agentkitOrg.LoadRoster(w); err == nil {
 		for _, a := range roster {
 			taken[a.ID] = true
+			voices = append(voices, a.Persona)
 		}
 	}
 	for _, id := range o.Archived(w) {
 		taken[id] = true
 	}
 	return starter.Options{
+		Voices:     voices,
 		AgentTaken: func(id string) bool { return taken[id] },
 		TeamTaken:  func(slug string) bool { _, ok := o.Team(slug); return ok },
 	}

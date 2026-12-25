@@ -258,7 +258,7 @@ func SaveProfile(path string, p Profile) error {
 	prof := map[string]any{
 		"writing": map[string]any{"tone": p.Writing.Tone, "length": p.Writing.Length,
 			"emoji": p.Writing.Emoji, "language": p.Writing.Language},
-		"reading": map[string]any{"order": p.Reading.Order, "format": p.Reading.Format, "detail": p.Reading.Detail},
+		"reading": map[string]any{"order": p.Reading.Order, "format": p.Reading.Format, "detail": p.Reading.Detail, "humour": p.Reading.Humour},
 	}
 	if p.Role != "" {
 		prof["role"] = p.Role

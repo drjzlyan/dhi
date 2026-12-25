@@ -37,6 +37,7 @@ type draftView struct {
 	change   *kit.Input // asking for a change in words
 	edit     *kit.Form  // editing the selected member
 	personas []string
+	samples  map[string]string // persona → its sample line, read once
 	roles    []string
 
 	running bool
@@ -306,6 +307,21 @@ func (v *draftView) tools(w int) []string {
 	return out
 }
 
+// sample is how a persona talks, in quotes; "" when its card has none.
+func (v *draftView) sample(persona string) string {
+	if v.samples == nil && v.env.Library != nil {
+		v.samples = map[string]string{}
+		if lib := v.env.Library(); lib != nil {
+			for _, e := range lib.Personas() {
+				if p, ok := lib.Persona(e.Slug); ok && p.Sample != "" {
+					v.samples[e.Slug] = "“" + p.Sample + "”"
+				}
+			}
+		}
+	}
+	return v.samples[persona]
+}
+
 // review lists the team. folded shows the focus of the selected agent
 // only, for a terminal too short for all of them.
 func (v *draftView) review(w int, folded bool) []string {
@@ -336,6 +352,13 @@ func (v *draftView) review(w int, folded bool) []string {
 		}
 		for _, l := range focus {
 			rows = append(rows, "    "+theme.TextDim().Render(l))
+		}
+		if i == v.cur {
+			for _, l := range kit.WrapWords(v.sample(m.Persona), max(w-4, 20)) {
+				if l != "" {
+					rows = append(rows, "    "+theme.AccentText().Render(l))
+				}
+			}
 		}
 		if i == v.cur && m.Why != "" {
 			for _, l := range kit.WrapWords("why: "+m.Why, max(w-4, 20)) {

@@ -218,13 +218,14 @@ type ProfileReading struct {
 	Order  string `toml:"order,omitempty"`
 	Format string `toml:"format,omitempty"`
 	Detail string `toml:"detail,omitempty"`
+	Humour string `toml:"humour,omitempty"` // light | off (F-212)
 }
 
 // Principal converts the profile for the runtime, with the git identity.
 func (p Profile) Principal(name, email string) principal.Profile {
 	return principal.Profile{Name: name, Email: email, Role: p.Role,
 		Tone: p.Writing.Tone, Length: p.Writing.Length, Emoji: p.Writing.Emoji, Language: p.Writing.Language,
-		Order: p.Reading.Order, Format: p.Reading.Format, Detail: p.Reading.Detail}.Normalized()
+		Order: p.Reading.Order, Format: p.Reading.Format, Detail: p.Reading.Detail, Humour: p.Reading.Humour}.Normalized()
 }
 
 type Budgets struct {
@@ -323,7 +324,7 @@ func Known() []string {
 		"budgets.agent_day_usd", "budgets.workspace_day_usd",
 		"profile", "profile.role", "profile.writing", "profile.writing.tone", "profile.writing.length",
 		"profile.writing.emoji", "profile.writing.language", "profile.reading", "profile.reading.order",
-		"profile.reading.format", "profile.reading.detail",
+		"profile.reading.format", "profile.reading.detail", "profile.reading.humour",
 		"scopes.read", "scopes.write", "scopes.exec", "scopes.network",
 		"scopes.git", "scopes.push", "scopes.admin",
 		"conventions.branch.task", "conventions.branch.review",
@@ -567,6 +568,7 @@ func validate(c Config) error {
 		"profile.reading.order":  {c.Profile.Reading.Order, principal.Orders},
 		"profile.reading.format": {c.Profile.Reading.Format, principal.Formats},
 		"profile.reading.detail": {c.Profile.Reading.Detail, principal.Details},
+		"profile.reading.humour": {c.Profile.Reading.Humour, principal.Humours},
 	} {
 		val, choices := v[0].(string), v[1].([]string)
 		if val != "" && !slices.Contains(choices, val) {
@@ -664,6 +666,7 @@ type fileLayer struct {
 			Order  string `toml:"order"`
 			Format string `toml:"format"`
 			Detail string `toml:"detail"`
+			Humour string `toml:"humour"`
 		} `toml:"reading"`
 	} `toml:"profile"`
 	Memory struct {
@@ -757,6 +760,7 @@ func (f fileLayer) mergeInto(dst *Config) {
 	setStr(&dst.Profile.Reading.Order, f.Profile.Reading.Order)
 	setStr(&dst.Profile.Reading.Format, f.Profile.Reading.Format)
 	setStr(&dst.Profile.Reading.Detail, f.Profile.Reading.Detail)
+	setStr(&dst.Profile.Reading.Humour, f.Profile.Reading.Humour)
 	if f.Editor.TabWidth != 0 {
 		dst.Editor.TabWidth = f.Editor.TabWidth
 	}

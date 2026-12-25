@@ -151,8 +151,7 @@ func (m *Model) submitTeamCompose() {
 	opt := starter.Options{
 		AgentTaken: m.agentTaken(),
 		TeamTaken:  func(s string) bool { _, ok := m.d.Org.Team(s); return ok },
-		// New employees speak the way you read (F-081).
-		Persona: m.cfg.Profile.Principal("", "").Persona(),
+		Voices:     m.voices(),
 	}
 	if vals[0] != newTeams {
 		opt.Into = vals[0]
@@ -185,6 +184,19 @@ func (m *Model) agentTaken() func(string) bool {
 		taken[id] = true
 	}
 	return func(id string) bool { return taken[id] }
+}
+
+// voices are the personas already in the office, so new hires differ (F-212).
+func (m *Model) voices() []string {
+	roster, err := org.LoadRoster(m.d.WS)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, a := range roster {
+		out = append(out, a.Persona)
+	}
+	return out
 }
 
 func (m *Model) teamsView() []string {

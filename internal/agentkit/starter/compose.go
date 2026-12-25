@@ -86,9 +86,8 @@ type Options struct {
 	// Into adds every employee to this existing team instead of
 	// creating new ones; leads are refused in this mode.
 	Into string
-	// Persona, when set, overrides the per-role persona rotation (the
-	// principal's reading style, F-081).
-	Persona string
+	// Voices are the personas of the agents already here.
+	Voices []string
 }
 
 // names is the pool employee names are drawn from, in order.
@@ -114,23 +113,40 @@ func FreeName(taken func(id string) bool) (name, id string) {
 	}
 }
 
-// rolePersonas is the persona rotation per role; the first fits the role.
+// rolePersonas are the voices that suit a role, best first.
 var rolePersonas = map[string][]string{
-	"lead":            {"mentor", "pragmatic"},
-	"tester":          {"meticulous", "terse"},
-	"product-manager": {"friendly", "mentor"},
-	"designer":        {"friendly", "meticulous"},
+	"lead":            {"candid", "mentor", "pragmatic"},
+	"planner":         {"candid", "mentor", "pragmatic"},
+	"tester":          {"dry", "meticulous", "terse"},
+	"reviewer":        {"meticulous", "dry", "candid"},
+	"product-manager": {"curious", "friendly", "mentor"},
+	"designer":        {"playful", "friendly", "curious"},
+	"frontend":        {"playful", "pragmatic"},
+	"devops":          {"terse", "dry"},
 }
 
-var defaultPersonas = []string{"pragmatic", "terse", "meticulous", "friendly"}
+// allPersonas is every built-in voice, in the order a role without its own
+// list takes them.
+var allPersonas = []string{"pragmatic", "curious", "meticulous", "terse", "friendly", "dry", "playful", "candid", "mentor"}
 
-// PersonaFor is the persona the n-th (0-based) employee of role gets.
-func PersonaFor(role string, n int) string {
-	p := rolePersonas[role]
-	if p == nil {
-		p = defaultPersonas
+// Voices deals personas so that a team sounds like different people
+// (F-212): a voice repeats only when every one is taken. It is
+// made with Voices{}.
+type Voices map[string]int
+
+// Take records a voice someone already has.
+func (v Voices) Take(persona string) { v[persona]++ }
+
+// For is the voice the next hire of role gets.
+func (v Voices) For(role string) string {
+	best := ""
+	for _, p := range append(append([]string(nil), rolePersonas[role]...), allPersonas...) {
+		if best == "" || v[p] < v[best] {
+			best = p
+		}
 	}
-	return p[n%len(p)]
+	v.Take(best)
+	return best
 }
 
 var roleSkills = map[string][]string{
@@ -171,21 +187,21 @@ func Compose(c Counts, opt Options) ([]Template, error) {
 	}
 
 	used := map[string]bool{}
-	newEmployee := func(role string, n int) Employee {
+	voices := Voices{}
+	for _, p := range opt.Voices {
+		voices.Take(p)
+	}
+	newEmployee := func(role string) Employee {
 		name, id := FreeName(func(id string) bool { return used[id] || agentTaken(id) })
 		used[id] = true
-		persona := PersonaFor(role, n)
-		if opt.Persona != "" {
-			persona = opt.Persona
-		}
-		return Employee{ID: id, Name: name, Role: role, Persona: persona,
+		return Employee{ID: id, Name: name, Role: role, Persona: voices.For(role),
 			Skills: append([]string(nil), roleSkills[role]...)}
 	}
 
 	var tpls []Template
 	if leads := c["lead"]; leads > 0 {
 		for i := 0; i < leads; i++ {
-			lead := newEmployee("lead", i)
+			lead := newEmployee("lead")
 			tpls = append(tpls, Template{Lead: lead.ID, Employees: []Employee{lead}})
 		}
 	} else {
@@ -195,7 +211,7 @@ func Compose(c Counts, opt Options) ([]Template, error) {
 	for _, s := range Slots[1:] {
 		for i := 0; i < c[s.Role]; i++ {
 			t := &tpls[k%len(tpls)]
-			t.Employees = append(t.Employees, newEmployee(s.Role, i))
+			t.Employees = append(t.Employees, newEmployee(s.Role))
 			k++
 		}
 	}

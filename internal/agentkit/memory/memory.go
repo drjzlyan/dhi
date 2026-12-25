@@ -66,6 +66,23 @@ func (s *Store) Append(agentID, kind, text string) error {
 	return s.rotate(dir, path)
 }
 
+// Archive files an entry under the month it happened, past the live
+// journal (F-213): recall finds it, and "recent" stays recent.
+func (s *Store) Archive(agentID string, e Entry) error {
+	dir, err := s.dir(agentID)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(e.Kind) == "" || strings.TrimSpace(e.Text) == "" || e.At.IsZero() {
+		return fmt.Errorf("memory: time, kind and text are required")
+	}
+	return jsonl.Append(archivePath(dir, e.At), e)
+}
+
+func archivePath(dir string, at time.Time) string {
+	return filepath.Join(dir, "journal-"+at.Format("200601")+".jsonl")
+}
+
 // rotate keeps the journal at journalMax entries: when it grows a quarter
 // past the cap, the oldest entries move to journal-<yyyymm>.jsonl and a
 // line each joins digest.md — the agent's long memory in brief, newest
@@ -89,7 +106,7 @@ func (s *Store) rotate(dir, path string) error {
 	}
 	var digest strings.Builder
 	for _, e := range old {
-		if err := jsonl.Append(filepath.Join(dir, "journal-"+e.At.Format("200601")+".jsonl"), e); err != nil {
+		if err := jsonl.Append(archivePath(dir, e.At), e); err != nil {
 			return err
 		}
 		fmt.Fprintf(&digest, "- %s %s: %s\n", e.At.Format("2006-01-02"), e.Kind, clipRunes(oneLine(e.Text), 160))

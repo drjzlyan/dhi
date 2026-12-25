@@ -269,7 +269,7 @@ func TestAuthoringALocalPersonaRoundTrips(t *testing.T) {
 	if !m.HandleKey("p") || m.dkind != dlgPersona {
 		t.Fatalf("p did not open the persona form (dkind=%v)", m.dkind)
 	}
-	personaFields(m, map[int]string{0: "night-owl", 1: "Dry humour, short sentences", 2: "wry and brief", 4: "never apologise; cite the file", 5: "Sign off with a moon."})
+	personaFields(m, map[int]string{0: "night-owl", 1: "Dry humour, short sentences", 2: "wry and brief", 4: "never apologise; cite the file", 5: "Sign off with a moon.", 6: "owl puns", 7: "Hoo is on call?"})
 	for m.dform.Cur() != 3 {
 		feed(m, "tab")
 	}
@@ -282,7 +282,8 @@ func TestAuthoringALocalPersonaRoundTrips(t *testing.T) {
 		t.Fatalf("flash = %q", m.flash)
 	}
 	p, ok := library.Open(ws).Persona("night-owl")
-	if !ok || p.Tone != "wry and brief" || p.Verbosity != "terse" || len(p.Traits) != 2 || p.Traits[1] != "cite the file" {
+	if !ok || p.Tone != "wry and brief" || p.Verbosity != "terse" || len(p.Traits) != 2 || p.Traits[1] != "cite the file" ||
+		p.Humour != "owl puns" || p.Sample != "Hoo is on call?" {
 		t.Fatalf("persisted persona = %+v ok=%v", p, ok)
 	}
 	if library.Open(ws).Source("persona", "night-owl") != "local" {
@@ -324,7 +325,8 @@ func TestEditingABuiltinPersonaSavesALocalCopyThatShadowsIt(t *testing.T) {
 	feed(m, "enter")
 	lib := library.Open(ws)
 	p, _ := lib.Persona("terse")
-	if lib.Source("persona", "terse") != "local" || p.Tone != builtin.Tone+", but warm" {
+	if lib.Source("persona", "terse") != "local" || p.Tone != builtin.Tone+", but warm" ||
+		p.Humour != builtin.Humour || p.Sample != builtin.Sample {
 		t.Fatalf("local copy = %+v source=%q", p, lib.Source("persona", "terse"))
 	}
 	// Deleting the local copy restores the builtin.

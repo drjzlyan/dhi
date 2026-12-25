@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbletea/v2"
 
 	"github.com/drjzlyan/dhi/internal/agentkit/brief"
+	"github.com/drjzlyan/dhi/internal/agentkit/library"
 	"github.com/drjzlyan/dhi/internal/agentkit/starter"
 	"github.com/drjzlyan/dhi/internal/agentkit/teamgen"
 	"github.com/drjzlyan/dhi/internal/setup"
@@ -275,5 +276,15 @@ func TestTheDescriptionStartsFromTheBrief(t *testing.T) {
 	m := f.toDescribe(t)
 	if key(m, "enter"); len(f.reqs) != 1 || f.reqs[0].Description != "A billing API. Launch in March." {
 		t.Errorf("requests = %+v", f.reqs)
+	}
+}
+
+// F-212: you read how the selected agent talks before you hire.
+func TestReviewShowsHowTheyTalk(t *testing.T) {
+	v := &draftView{env: &Env{Library: func() *library.Store { return library.Open(nil) }},
+		draft: &teamgen.Draft{Team: "t", Members: []teamgen.Member{
+			{Name: "Bo", Role: "backend", Persona: "terse"}, {Name: "Cy", Role: "tester", Persona: "dry"}}}}
+	if s := strings.Join(v.review(80, false), "\n"); !strings.Contains(s, "It was DNS.") || strings.Contains(s, "delete the function") {
+		t.Errorf("the selected agent's line, and only theirs, must show:\n%s", s)
 	}
 }

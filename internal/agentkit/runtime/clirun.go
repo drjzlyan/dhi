@@ -1241,6 +1241,7 @@ func (r *Runtime) cliPromptMode(ctx context.Context, e *entry, trigger bus.Messa
 	files := pathscope.Files(trigger.Text)
 	identity := behavior.Compose(behavior.Input{
 		AgentID:        e.m.ID,
+		Self:           r.self(e.m),
 		Workspace:      wsName,
 		ManifestSystem: e.m.System,
 		Role:           role,
@@ -1304,6 +1305,9 @@ func (r *Runtime) cliPromptMode(ctx context.Context, e *entry, trigger bus.Messa
 		sys = append(sys, section{name: "workflow", text: "\n\n" + wfText, prio: 2, floor: 600})
 	}
 	sys = append(sys,
+		// After everything that caches: it depends on who asks (F-212).
+		section{name: "humour", text: r.humourBlock(e.m, persona, trigger, mode), prio: 6},
+		section{name: "record", text: r.recordBlock(e.m.ID), prio: 6},
 		section{name: "lessons", text: r.lessonsBlock(e.m.ID, r.lessonQuery(trigger), lim), prio: 4, floor: 300},
 		section{name: "memory", text: r.memoryBlock(e.m.ID, r.lessonQuery(trigger), ep, lim), prio: 5, floor: 200},
 		section{name: "forge", text: r.forgeHint(e.m.ID), prio: 6},
@@ -1413,7 +1417,7 @@ func (r *Runtime) memoryBlock(agentID, query string, ep *episode.Episode, lim pr
 		for _, it := range items {
 			hits.WriteString("- " + it.Line(lim.recalledRunes) + "\n")
 		}
-		b.WriteString("\nFrom earlier, matched to this request (where two disagree, trust the newer one):\n" + untrusted.Wrap("recalled", hits.String()))
+		b.WriteString("\nFrom earlier, matched to this request (where two disagree, trust the newer one; if one shapes your answer, say so in a few words, with its date):\n" + untrusted.Wrap("recalled", hits.String()))
 	} else if digest, err := r.cfg.Memory.Digest(agentID); err == nil && strings.TrimSpace(digest) != "" {
 		// Nothing matched: the rolled-up journal in brief, newest last.
 		b.WriteString("\nOlder journal (digest):\n" + untrusted.Wrap("journal-digest", shrinkRunes(strings.TrimSpace(digest), lim.notes/2, true)))

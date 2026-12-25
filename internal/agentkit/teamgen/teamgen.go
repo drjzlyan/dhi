@@ -113,7 +113,7 @@ func Prompt(req Request, lib *library.Store) string {
 	fmt.Fprintf(&b, `Reply with ONLY one JSON object, no code fence:
 {"team":"short-slug","lead":"name of a member, or empty if the person leads","summary":"one sentence: why this team","members":[{"name":"one short first name","role":"role slug","persona":"persona slug","skills":["skill slug"],"focus":"what this agent owns on THIS project, naming its areas and standards; at most %d characters","why":"why the team needs it, in a few words"}]%s}
 
-Rules: 2 to %d members. Add a lead only for 3 or more members. Exactly one role each. No two members with the same focus. Always cover checking the work (tester or reviewer). Propose an integration only when their words or repository name that product. Do not use tools.`, MaxFocus, ask, MaxMembers)
+Rules: 2 to %d members. Add a lead only for 3 or more members. Exactly one role each. No two members with the same focus or the same persona: pick voices that suit the person's words and would be good company together. Always cover checking the work (tester or reviewer). Propose an integration only when their words or repository name that product. Do not use tools.`, MaxFocus, ask, MaxMembers)
 	return b.String()
 }
 
@@ -121,6 +121,7 @@ Rules: 2 to %d members. Add a lead only for 3 or more members. Exactly one role 
 type Options struct {
 	AgentTaken func(id string) bool // existing and archived agents
 	TeamTaken  func(slug string) bool
+	Voices     []string // personas of the agents already here
 	// Integrations a draft may propose; anything else is left out.
 	Integrations []Choice
 }
@@ -145,7 +146,15 @@ func Clean(d Draft, lib *library.Store, opt Options) (Draft, error) {
 	note := func(f string, a ...any) { out.Notes = append(out.Notes, fmt.Sprintf(f, a...)) }
 	used := map[string]bool{org.Human: true, "dhi": true, "human": true}
 	taken := func(id string) bool { return used[id] || (opt.AgentTaken != nil && opt.AgentTaken(id)) }
-	perRole := map[string]int{}
+	voices := starter.Voices{}
+	for _, p := range opt.Voices {
+		voices.Take(p)
+	}
+	for _, m := range d.Members {
+		if p := strings.ToLower(strings.TrimSpace(m.Persona)); p != "" {
+			voices.Take(p)
+		}
+	}
 	lead := ""
 	for _, m := range d.Members {
 		if len(out.Members) == MaxMembers {
@@ -172,9 +181,8 @@ func Clean(d Draft, lib *library.Store, opt Options) (Draft, error) {
 		m.Name = name
 		m.Persona = strings.ToLower(strings.TrimSpace(m.Persona))
 		if _, ok := lib.Persona(m.Persona); !ok {
-			m.Persona = starter.PersonaFor(m.Role, perRole[m.Role])
+			m.Persona = voices.For(m.Role)
 		}
-		perRole[m.Role]++
 		var skills []string
 		seen := map[string]bool{}
 		for _, s := range m.Skills {

@@ -1071,6 +1071,7 @@ func (r *Runtime) Turn(ctx context.Context, agentID string, trigger bus.Message)
 	// F-068: learn from the turn when it was learned the hard way.
 	r.consolidate(agentID)
 	tl := &turnLog{}
+	r.remember(agentID, trigger)
 	r.noteCorrection(agentID, trigger, tl)
 	err = r.cliTurn(ctx, e, trigger, tl)
 	if err != nil && !errors.Is(err, errAlerted) && ctx.Err() == nil {

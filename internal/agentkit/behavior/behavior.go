@@ -19,6 +19,7 @@ import (
 // outside so the composer stays pure (dangling refs just omit).
 type Input struct {
 	AgentID        string
+	Self           Self   // who the agent is; zero adds nothing (F-212)
 	Workspace      string // workspace name for {{workspace}}
 	ManifestSystem string
 	Role           *library.Role    // nil = no role
@@ -59,7 +60,7 @@ func ModeReadOnly(mode string) bool { _, ok := modeText[mode]; return ok }
 
 // Compose renders the effective system block:
 //
-//	manifest system → role template → persona voice → skill catalog (manifest order)
+//	self → manifest system → role template → persona voice → skill catalog (manifest order)
 //
 // Empty parts vanish (no stray blank sections); the whole result is
 // trimmed. Skills extend the role, the role extends the manifest,
@@ -71,6 +72,7 @@ func Compose(in Input) string {
 			parts = append(parts, t)
 		}
 	}
+	add(in.Self.Render())
 	add(in.ManifestSystem)
 	if in.Role != nil {
 		add(substitute(in.Role.System, in))

@@ -476,7 +476,7 @@ func TestTeamStepPreviewsTheTeamAndItsLead(t *testing.T) {
 	m := f.toTeam(t)
 	key(m, "right", "right") // custom → solo → squad
 	v := plain(m)
-	for _, want := range []string{"Squad", "Atlas", "planner", "mentor", "★ lead", "Forge", "coding CLIs found: claude, opencode"} {
+	for _, want := range []string{"Squad", "Atlas", "planner", "candid", "★ lead", "Forge", "coding CLIs found: claude, opencode"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("team step lacks %q:\n%s", want, v)
 		}

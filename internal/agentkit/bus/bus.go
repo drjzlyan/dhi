@@ -55,7 +55,14 @@ const (
 	// chat as a system line and counted as attention, but never replayed
 	// to the agent as its own words.
 	KindAlert = "alert"
+	// KindAuto marks what DHI posts in the human's name (F-213): a scheduled
+	// card, an approved plan. The human did not type it, so it is never
+	// kept as their words, and nobody is waiting to be amused.
+	KindAuto = "auto"
 )
+
+// Typed reports whether the human wrote m themselves.
+func Typed(m Message) bool { return m.Author == Human && m.Kind == "" }
 
 // Conversational reports whether m is part of the human-readable
 // conversation: everything except relayed stream lines and routine

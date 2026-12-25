@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 
 	"github.com/drjzlyan/dhi/internal/agentkit/live"
+	"github.com/drjzlyan/dhi/internal/agentkit/profile"
 	"github.com/drjzlyan/dhi/internal/ansi"
 	"github.com/drjzlyan/dhi/internal/ideation"
 	"github.com/drjzlyan/dhi/internal/tasks"
@@ -45,7 +46,8 @@ type officeView struct {
 	waiting  int
 	sessions int
 	news     int
-	reviews  map[string]bool // channels of open reviews
+	reviews  map[string]bool   // channels of open reviews
+	track    map[string]string // each agent's record, in a few words (F-212)
 }
 
 type officeTickMsg struct{ gen int }
@@ -117,8 +119,13 @@ func (m *Model) officeWalls() {
 		return
 	}
 	o.at, o.board, o.reviews, o.sessions = m.now(), [4]int{}, map[string]bool{}, 0
+	o.track = map[string]string{}
 	if m.taskStore != nil {
-		for _, tk := range m.taskStore.List() {
+		cards := m.taskStore.List()
+		for _, id := range m.officeIDs() {
+			o.track[id] = profile.TrackOf(cards, id).Line()
+		}
+		for _, tk := range cards {
 			for i, st := range tasks.Statuses {
 				if tk.Status == st && i < len(o.board) {
 					o.board[i]++
@@ -430,6 +437,9 @@ func (m *Model) officeCard(r crewRow, w int) ([]string, []kit.ButtonSpan) {
 	}
 	if c := m.live.spend.byAgent[r.agent] + r.turn.CostUSD; c > 0 {
 		facts = append(facts, usd(c)+" today")
+	}
+	if t := m.office.track[r.agent]; t != "" && r.turn.ID == 0 {
+		facts = append(facts, t)
 	}
 	if r.queued > 0 && r.turn.Phase != live.PhaseQueued {
 		facts = append(facts, fmt.Sprintf("%d queued", r.queued))

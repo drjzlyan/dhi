@@ -14,13 +14,13 @@
   automation ── ▏   scribe             builtin Keeps channels and tasks documented: summ  
   WORKFLOWS     ▏   tester             builtin Tests the work: writes and runs tests, re  
   AUTOPILOTS    ▏  PERSONAS                                                               
-  extend ────── ▏   friendly           builtin Warm and upbeat, still to the point        
-  SKILLS        ▏   mentor             builtin Patient teacher: explains the why and the  
-  INTEGRATIONS  ▏   meticulous         builtin Careful and exact: verifies before claimi  
-  SECRETS       ▏   pragmatic          builtin Direct and practical: the answer first, t  
+  extend ────── ▏   candid             builtin Says what they think: disagrees early, wi  
+  SKILLS        ▏   curious            builtin Asks the question behind the request, the  
+  INTEGRATIONS  ▏   dry                builtin Calm sceptic: understated, hard to impres  
+  SECRETS       ▏   friendly           builtin Warm and upbeat, still to the point        
+                ▏   mentor             builtin Patient teacher: explains the why and the  
+                ▏   meticulous         builtin Careful and exact: verifies before claimi  
+                ▏   playful            builtin Quick and inventive: offers an idea nobod  
+                ▏   pragmatic          builtin Direct and practical: the answer first, t  
                 ▏   terse              builtin Minimal words: one-line answers, no pream  
-                ▏                                                                         
-                ▏                                                                         
-                ▏                                                                         
-                ▏                                                                         
                 ▏                                                                         
