@@ -148,7 +148,13 @@ type Card struct {
 	// the card is created and bound to the run's DM thread so the run
 	// record lands on it. Off by default (avoids thread noise).
 	CreateTask bool
-	LastRun    time.Time // zero = never ran
+	// Mode makes the run read-only (F-210): "ask", "review" or "plan",
+	// whose plan waits for the human's yes. "" is an ordinary turn.
+	Mode string
+	// Tests runs the members' tests first, on a throwaway copy, and gives
+	// the agent the result. Read-only runs only.
+	Tests   bool
+	LastRun time.Time // zero = never ran
 }
 
 // file is the on-disk TOML shape.
@@ -160,6 +166,8 @@ type file struct {
 	Schedule   string    `toml:"schedule"`
 	Enabled    bool      `toml:"enabled"`
 	CreateTask bool      `toml:"create_task,omitempty"`
+	Mode       string    `toml:"mode,omitempty"`
+	Tests      bool      `toml:"tests,omitempty"`
 	LastRun    time.Time `toml:"last_run"`
 }
 
@@ -253,6 +261,7 @@ func parseCard(path, slug string) (Card, error) {
 	return Card{
 		Slug: slug, Name: strings.TrimSpace(f.Name), Agent: strings.TrimSpace(f.Agent),
 		Prompt: f.Prompt, Schedule: sch, Enabled: f.Enabled, CreateTask: f.CreateTask, LastRun: f.LastRun,
+		Mode: f.Mode, Tests: f.Tests,
 	}, nil
 }
 
@@ -271,6 +280,15 @@ func validate(slug string, f file, _ Card) error {
 	}
 	if strings.TrimSpace(f.Prompt) == "" {
 		return fmt.Errorf("autopilot: %s: prompt required", slug)
+	}
+	switch f.Mode {
+	case "":
+		if f.Tests {
+			return fmt.Errorf("autopilot: %s: tests needs a mode (ask, review or plan)", slug)
+		}
+	case "ask", "review", "plan":
+	default:
+		return fmt.Errorf("autopilot: %s: mode %q, want ask, review or plan", slug, f.Mode)
 	}
 	return nil
 }
@@ -420,15 +438,23 @@ func (s *Store) Create(slug, name, agent, prompt string, sch Schedule) (Card, er
 	}
 	c := Card{Slug: slug, Name: strings.TrimSpace(name), Agent: strings.TrimSpace(agent),
 		Prompt: prompt, Schedule: sch, Enabled: true}
-	if err := writeCard(s.cardPath(slug), c); err != nil {
+	if err := s.add(c); err != nil {
 		return Card{}, err
 	}
-	s.mu.Lock()
-	s.cards[slug] = c
-	s.order = insertSorted(s.order, slug)
-	s.mu.Unlock()
-	s.emit(Change{Kind: CardCreated, Slug: slug})
 	return c, nil
+}
+
+// add persists a new card, then shows it.
+func (s *Store) add(c Card) error {
+	if err := writeCard(s.cardPath(c.Slug), c); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.cards[c.Slug] = c
+	s.order = insertSorted(s.order, c.Slug)
+	s.mu.Unlock()
+	s.emit(Change{Kind: CardCreated, Slug: c.Slug})
+	return nil
 }
 
 // SetEnabled arms (true) or pauses (false) a card.
@@ -496,6 +522,8 @@ func writeCard(path string, c Card) error {
 		Schedule:   c.Schedule.String(),
 		Enabled:    c.Enabled,
 		CreateTask: c.CreateTask,
+		Mode:       c.Mode,
+		Tests:      c.Tests,
 		LastRun:    c.LastRun,
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

@@ -43,6 +43,9 @@ func (m *Model) autopilotRun(c autopilot.Card) error {
 		return fmt.Errorf("autopilot %q: agent %q not on roster (recheck autopilot card or roster)",
 			c.Slug, c.Agent)
 	}
+	if err := c.CanStart(m.rt); err != nil {
+		return err
+	}
 	msg := bus.Message{
 		Channel: "dm:" + c.Agent,
 		Author:  bus.Human,
@@ -68,7 +71,7 @@ func (m *Model) autopilotRun(c autopilot.Card) error {
 			_ = m.taskStore.BindThread(slug, "dm:"+c.Agent, posted.ID)
 		}
 	}
-	go m.rt.Handle(context.Background(), posted)
+	go c.Start(context.Background(), m.rt, posted)
 	return nil
 }
 

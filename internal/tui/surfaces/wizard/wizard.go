@@ -146,6 +146,11 @@ type Env struct {
 	Instructions     func() (mine, here []string)
 	SaveInstructions func(lines []string, everywhere bool) error
 
+	// Initiative step (F-210): whether the team does its read-only chores
+	// without being asked. Nil SetInitiative hides the step.
+	Initiative    func() bool
+	SetInitiative func(on bool) error
+
 	// Persist stores progress (user scope always, workspace scope when
 	// root != ""). nil = progress is not remembered.
 	Persist func(root string, s setup.State) error
@@ -230,7 +235,7 @@ func New(env *Env, state setup.State, steps ...Step) *Model {
 // people first ran setup (M31), and the team, which waits on a workspace
 // that may only appear later. Each is offered once, while it applies and
 // was never applied or skipped (F-085).
-var catchUpIDs = map[string]bool{"project": true, "you": true, "instructions": true, "team": true, "tools": true}
+var catchUpIDs = map[string]bool{"project": true, "you": true, "instructions": true, "team": true, "tools": true, "initiative": true}
 
 // CatchUpSteps returns the steps a finished setup still owes the user,
 // with the closing step; nil when there are none.
@@ -266,6 +271,7 @@ func DefaultSteps(env *Env, version string) []Step {
 		&cliStep{env: env},
 		&teamStep{env: env},
 		&integrationsStep{env: env},
+		&initiativeStep{env: env},
 		&doneStep{env: env},
 	}
 }
@@ -286,6 +292,9 @@ func (m *Model) TakeCmd() tea.Cmd {
 }
 
 func (m *Model) Init() tea.Cmd {
+	if m.idx < len(m.steps) {
+		m.recall()
+	}
 	if m.finished {
 		return nil
 	}
@@ -459,7 +468,15 @@ func (m *Model) followUp() {
 func (m *Model) enter() {
 	m.enterFrame = m.frame
 	delete(m.skipped, m.cur().ID())
+	m.recall()
 	m.pending = tea.Batch(m.pending, m.cur().Enter(), m.tick())
+}
+
+// recall tells a step whose default is a suggestion that it was answered.
+func (m *Model) recall() {
+	if s, ok := m.cur().(*initiativeStep); ok {
+		s.asked = m.state.Has(s.ID())
+	}
 }
 
 func (m *Model) markApplied(id string) {

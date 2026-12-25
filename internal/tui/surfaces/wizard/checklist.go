@@ -18,6 +18,7 @@ var checklistCopy = map[string]struct{ title, why, est string }{
 	"cli":          {"Coding agent", "the CLI that does the work", "1 min"},
 	"team":         {"Pick a team", "agents that take your tasks", "30s"},
 	"integrations": {"Connect services", "GitHub, Linear and more", "2 min"},
+	"initiative":   {"Initiative", "what your team does without being asked", "10s"},
 }
 
 // Checklist lists the setup steps for the start page and status pill

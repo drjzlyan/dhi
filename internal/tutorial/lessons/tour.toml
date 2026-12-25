@@ -4,7 +4,7 @@ description = "The map of DHI: views, the command palette and help. About two mi
 
 [[step]]
 title = "Switch views"
-body = "DHI opens in the Editor. It is one of five views: Editor, Workspace, Ideator, Reviewer, Settings. Press 2 to open the Workspace."
+body = "This is the Editor, one of five views: Editor, Workspace, Ideator, Reviewer, Settings. Press 2 to open the Workspace."
 await = "view:workspace"
 
 [[step]]

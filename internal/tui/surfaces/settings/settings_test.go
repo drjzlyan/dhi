@@ -76,8 +76,8 @@ func TestReducedMotionTogglesLiveAndPersists(t *testing.T) {
 func TestTabWidthCyclesAndPersists(t *testing.T) {
 	m, path := newSurface(t)
 	m.cursor = rowTheme
-	feed(m, "j", "j", "j") // tab_width (after theme, reduced_motion, desktop_notifications)
-	feed(m, "l")           // 4 → 8
+	feed(m, "j", "j", "j", "j") // tab_width (after theme, reduced_motion, desktop_notifications, office_first)
+	feed(m, "l")                // 4 → 8
 
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -95,7 +95,7 @@ func TestTabWidthCyclesAndPersists(t *testing.T) {
 func TestLineNumbersToggle(t *testing.T) {
 	m, _ := newSurface(t)
 	m.cursor = rowTheme
-	feed(m, "j", "j", "j", "j") // line_numbers (after tab_width)
+	feed(m, "j", "j", "j", "j", "j") // line_numbers (after tab_width)
 	was := m.cfg.Editor.LineNumbers
 	feed(m, "enter")
 	if m.cfg.Editor.LineNumbers == was {
@@ -563,5 +563,19 @@ func TestBreadcrumbsAndStickyToggle(t *testing.T) {
 	feed(m, "enter")
 	if m.cfg.Editor.Breadcrumbs || !m.cfg.Editor.StickyScroll {
 		t.Fatal("toggle no-op")
+	}
+}
+
+// F-211: DHI opens on the office unless you prefer the Editor.
+func TestOfficeFirstTogglesAndPersists(t *testing.T) {
+	m, path := newSurface(t)
+	if !settings.Defaults().OfficeFirst {
+		t.Fatal("the office must be the default")
+	}
+	m.cfg.OfficeFirst = true
+	m.cursor = rowOfficeFirst
+	feed(m, "enter")
+	if back, err := settings.Load(path, ""); err != nil || back.OfficeFirst {
+		t.Errorf("reload = %v err=%v", back.OfficeFirst, err)
 	}
 }

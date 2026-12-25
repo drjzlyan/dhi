@@ -267,3 +267,61 @@ func TestAutopilotNoCardByDefault(t *testing.T) {
 		t.Fatalf("default autopilot created cards: %v", cards)
 	}
 }
+
+// F-015 promised it: a daily card missed while DHI was closed runs at
+// launch, once.
+func TestLaunchRunsAMissedDailyCardOnce(t *testing.T) {
+	m, as := autoSurface(t)
+	capT := &capturingTurns{posts: make(chan bus.Message, 4)}
+	m.rt = capT
+	m.now = func() time.Time { return autoClock(2026, 9, 2, 15, 13) }
+	_, _ = as.Create("standup", "Standup", "alice", "summarize", mustKeyboard(t, "daily 09:30"))
+	cmd := m.launchAutopilots()
+	if cmd == nil {
+		t.Fatal("nothing started")
+	}
+	msg, ok := cmd().(autopilotTickMsg) // at once, not tomorrow
+	if !ok {
+		t.Fatalf("got %T", msg)
+	}
+	m.Update(msg)
+	select {
+	case <-capT.posts:
+	case <-time.After(time.Second):
+		t.Fatal("the missed card did not run")
+	}
+	if len(as.Due(m.now())) != 0 {
+		t.Error("it is still due")
+	}
+}
+
+type readOnlyTurns struct {
+	capturingTurns
+	got chan string
+}
+
+func (r *readOnlyTurns) InitiativeTurn(_ context.Context, agent string, _ bus.Message, mode, _ string, tests bool) error {
+	r.got <- fmt.Sprintf("%s %s %v", agent, mode, tests)
+	return nil
+}
+
+func TestInitiativeCardsRunReadOnlyOrNotAtAll(t *testing.T) {
+	m, as := autoSurface(t)
+	if err := as.SetInitiative(true, []autopilot.Member{{ID: "alice", Role: "tester"}}); err != nil {
+		t.Fatal(err)
+	}
+	card, _ := as.Get("own-check")
+	plain := &capturingTurns{posts: make(chan bus.Message, 1)}
+	m.rt = plain
+	if err := m.autopilotRun(card); err == nil || len(plain.posts) != 0 {
+		t.Errorf("ran without read-only turns: %v", err)
+	}
+	ro := &readOnlyTurns{got: make(chan string, 1)}
+	m.rt = ro
+	if err := m.autopilotRun(card); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-ro.got; got != "alice ask true" {
+		t.Errorf("ran %q", got)
+	}
+}

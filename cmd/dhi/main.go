@@ -528,7 +528,7 @@ func runTUI() (relaunch bool) {
 	if agentRT != nil {
 		crewRT = agentRT
 	}
-	// The Editor is view 1 (ADR-0041): DHI opens where you write code.
+	// The Editor is view 1 (ADR-0041); where DHI opens is ADR-0055.
 	a := app.New(version.Version,
 		editor.New(version.Version, ws, edOpts...),
 		wsview.New(version.Version, ws, wsview.Deps{
@@ -695,11 +695,18 @@ func runTUI() (relaunch bool) {
 		},
 	})
 	// A tour queued by a wizard that relaunched starts now.
+	touring := false
 	if p, err := tourMarker(); err == nil {
 		if _, serr := os.Stat(p); serr == nil {
 			_ = os.Remove(p)
+			touring = true
 			startLesson("tour")
 		}
+	}
+	// F-211: with a team, DHI opens on the office. The tour starts in the
+	// Editor.
+	if !touring && ws != nil && decision.Block == "" && cfg.OfficeFirst && agentRT != nil && len(agentRT.AgentIDs()) > 0 {
+		a.ShowCrew()
 	}
 
 	// Setup wizard (F-043). It auto-runs for a first-time user only; every
@@ -791,6 +798,10 @@ func runTUI() (relaunch bool) {
 			describing = true
 			runStep("team")
 			describing = false
+			return nil
+		}})
+		a.AddCommand(surfaces.Command{Group: "Team", Title: "Initiative: what your team does without being asked", Run: func() tea.Cmd {
+			runStep("initiative")
 			return nil
 		}})
 		a.AddCommand(surfaces.Command{Group: "Team", Title: "Recommend skills for this project", Run: func() tea.Cmd {
@@ -1061,6 +1072,7 @@ func newSetupEnv(cwd string, ws *workspace.Workspace, userCfg string,
 	env.SetupIntegration = func(ctx context.Context, plugin, who string) (string, error) {
 		return setupIntegration(ctx, env.Root, plugin, who)
 	}
+	wireInitiative(env)
 	// Tour: begin in this process when the wizard does not relaunch, else
 	// leave a marker for the next launch.
 	env.QueueTour = func() error {
