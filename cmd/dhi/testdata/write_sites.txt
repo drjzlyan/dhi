@@ -27,6 +27,7 @@ internal/agentkit/runtime/calibrate.go 1
 internal/agentkit/runtime/chatextras.go 2
 internal/agentkit/runtime/clirun.go 6
 internal/agentkit/runtime/hooks.go 3
+internal/agentkit/runtime/initiative.go 4
 internal/agentkit/runtime/ownmcp.go 3
 internal/agentkit/runtime/workbranch.go 1
 internal/agentkit/setprop/setprop.go 3

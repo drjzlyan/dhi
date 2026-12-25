@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/drjzlyan/dhi/internal/setup"
 )
@@ -38,8 +39,12 @@ func TestInitiativeStep(t *testing.T) {
 	}
 	f.env.Changed = false
 	n := len(set)
-	m = open()
-	if key(m, "right", "enter"); len(set) != n || m.relaunch {
+	st := setup.State{}
+	st.Mark("initiative", time.Now())
+	m = Single(f.env, "v", st, "initiative", nil) // answered "wait for me" before
+	m.Resize(100, 34)
+	run(m, m.Init())
+	if key(m, "enter"); len(set) != n || m.relaunch {
 		t.Error("choosing what is already so wrote or relaunched")
 	}
 }

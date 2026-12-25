@@ -694,17 +694,19 @@ func runTUI() (relaunch bool) {
 			}
 		},
 	})
-	// F-211: with a team, DHI opens on the office; the tour and a first
-	// setup start in the Editor.
-	if ws != nil && decision.Block == "" && cfg.OfficeFirst && agentRT != nil && len(agentRT.AgentIDs()) > 0 {
-		a.ShowCrew()
-	}
 	// A tour queued by a wizard that relaunched starts now.
+	touring := false
 	if p, err := tourMarker(); err == nil {
 		if _, serr := os.Stat(p); serr == nil {
 			_ = os.Remove(p)
+			touring = true
 			startLesson("tour")
 		}
+	}
+	// F-211: with a team, DHI opens on the office. The tour starts in the
+	// Editor.
+	if !touring && ws != nil && decision.Block == "" && cfg.OfficeFirst && agentRT != nil && len(agentRT.AgentIDs()) > 0 {
+		a.ShowCrew()
 	}
 
 	// Setup wizard (F-043). It auto-runs for a first-time user only; every
@@ -796,6 +798,10 @@ func runTUI() (relaunch bool) {
 			describing = true
 			runStep("team")
 			describing = false
+			return nil
+		}})
+		a.AddCommand(surfaces.Command{Group: "Team", Title: "Initiative: what your team does without being asked", Run: func() tea.Cmd {
+			runStep("initiative")
 			return nil
 		}})
 		a.AddCommand(surfaces.Command{Group: "Team", Title: "Recommend skills for this project", Run: func() tea.Cmd {

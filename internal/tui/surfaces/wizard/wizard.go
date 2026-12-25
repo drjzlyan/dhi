@@ -292,6 +292,9 @@ func (m *Model) TakeCmd() tea.Cmd {
 }
 
 func (m *Model) Init() tea.Cmd {
+	if m.idx < len(m.steps) {
+		m.recall()
+	}
 	if m.finished {
 		return nil
 	}
@@ -465,7 +468,15 @@ func (m *Model) followUp() {
 func (m *Model) enter() {
 	m.enterFrame = m.frame
 	delete(m.skipped, m.cur().ID())
+	m.recall()
 	m.pending = tea.Batch(m.pending, m.cur().Enter(), m.tick())
+}
+
+// recall tells a step whose default is a suggestion that it was answered.
+func (m *Model) recall() {
+	if s, ok := m.cur().(*initiativeStep); ok {
+		s.asked = m.state.Has(s.ID())
+	}
 }
 
 func (m *Model) markApplied(id string) {

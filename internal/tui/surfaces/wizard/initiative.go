@@ -17,6 +17,9 @@ type initiativeStep struct {
 	base
 	env  *Env
 	form *kit.Form
+	// asked: the user answered before, so the step opens on what is so now
+	// instead of on the suggestion.
+	asked bool
 }
 
 func (*initiativeStep) ID() string    { return "initiative" }
@@ -28,7 +31,11 @@ func (s *initiativeStep) Applies() bool {
 }
 
 func (s *initiativeStep) Enter() tea.Cmd {
-	s.form = kit.NewForm("initiative", kit.NewToggleField("on their own", []string{ownLook, ownWait}, 0))
+	at := 0
+	if s.asked && s.env.Initiative != nil && !s.env.Initiative() {
+		at = 1
+	}
+	s.form = kit.NewForm("initiative", kit.NewToggleField("on their own", []string{ownLook, ownWait}, at))
 	return nil
 }
 

@@ -229,3 +229,25 @@ func TestAutopilotsAddRituals(t *testing.T) {
 		t.Fatalf("second t: %q", m.flash)
 	}
 }
+
+// F-210: i lets the team work on its own, read-only, and stops it again.
+func TestAutopilotsInitiative(t *testing.T) {
+	m, ws, _, _ := agentSurface(t)
+	m.d.Autopilots = mustAutoStore(t, ws)
+	m.sec = secAutopilots
+	writeRosterAgent(t, ws.Root, "scout")
+	if feed(m, "i"); !m.d.Autopilots.Initiative() || !strings.Contains(m.flash, "without your yes") {
+		t.Fatalf("on: %q", m.flash)
+	}
+	for _, c := range m.d.Autopilots.List() {
+		if c.Mode == "" || c.Agent != "scout" {
+			t.Errorf("%+v", c)
+		}
+	}
+	if v := strings.Join(m.autopilotsView(), "\n"); !strings.Contains(v, "read-only") {
+		t.Errorf("the list does not say read-only:\n%s", v)
+	}
+	if feed(m, "i"); m.d.Autopilots.Initiative() {
+		t.Error("i did not turn it off")
+	}
+}

@@ -441,7 +441,7 @@ func (m *Model) Init() tea.Cmd {
 				m.send(wsEvent{kind: evPing})
 			}
 		}()
-		cmds = append(cmds, m.armAutopilots())
+		cmds = append(cmds, m.launchAutopilots())
 	}
 	if m.unreadStore != nil {
 		uch, ucancel := m.unreadStore.Subscribe()
@@ -454,6 +454,18 @@ func (m *Model) Init() tea.Cmd {
 		cmds = append(cmds, m.armSnoozeTick())
 	}
 	return tea.Batch(cmds...)
+}
+
+// launchAutopilots runs what came due while DHI was closed, once, and
+// then follows the schedules. Only a launch does: a daily time that has
+// passed otherwise means tomorrow, and a card that cannot run must not be
+// tried in a loop.
+func (m *Model) launchAutopilots() tea.Cmd {
+	if len(m.autopilots.Due(m.now())) == 0 {
+		return m.armAutopilots()
+	}
+	m.autoArmed()
+	return func() tea.Msg { return autopilotTickMsg{} }
 }
 
 // armAutopilots runs the F-015 re-evaluation chain: an explicit tick to

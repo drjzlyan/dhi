@@ -1,6 +1,6 @@
 # F-210 — Initiative (and F-211, opening on the office)
 
-Status: in progress (session 76) · autopilot, runtime, wizard, settings
+Status: done (session 76) · autopilot, runtime, wizard, settings
 
 The user's decision (2026-12-25): agents may read, review, run tests and draft plans on their own; never
 change files, install or push without a yes. DHI opens on the office once there is a team.
@@ -11,8 +11,16 @@ change files, install or push without a yes. DHI opens on the office once there 
 - Tests run on a throwaway worktree of the last commit, offline. Nothing is installed for them.
 - `office_first` (Settings → CONFIG) off opens on the Editor.
 
-## Left to do
-- [ ] Runtime tests: the copy is made and removed, the checkout stays untouched, a waiting plan blocks a new one
-- [ ] Settings test for `i`; app test for the landing view
-- [ ] ADR-0055 (landing view, supersedes ADR-0041 §4 in part)
-- [ ] Goldens, race suite, lint, live run
+- Opening DHI runs what was missed today, once. Before, a daily card whose time had passed waited until
+  the next day (F-015 promised the catch-up). Only a launch does this.
+
+## Acceptance
+- [x] A read-only card never starts a turn that writes, and is refused without read-only turns
+- [x] Tests run in a copy, offline, without repository hooks; the checkout and its edits stay as they are
+- [x] Nothing is installed to run tests; the agent says what is missing
+- [x] A plan that waits for an answer blocks the next one
+- [x] Setup asks once, names the cost, and opens on the earlier answer when run again
+- [x] Live run with a stand-in CLI: three runs at launch, a failing test reported, no copy left behind
+
+## Known limits
+- Uncommitted work is not tested. Projects that must install dependencies first are not tested.
