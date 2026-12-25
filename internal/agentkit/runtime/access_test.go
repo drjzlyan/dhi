@@ -301,3 +301,24 @@ func TestMissingCLIStateIsNamedUnderBubblewrap(t *testing.T) {
 		t.Fatal("an existing folder binds")
 	}
 }
+
+type bwrapPass struct{ netPass }
+
+func (bwrapPass) Name() string { return "bubblewrap" }
+
+// The last message of the turn names the fix; it used to say only that the
+// CLI "exited with an error" (F-204).
+func TestNeverRunCLIEndsWithTheFix(t *testing.T) {
+	h := newHarnessMulti(t, baseDoc(), map[string]string{"claude": "#!/bin/sh\nexit 0\n"})
+	h.rt.agents["scout"].guard.Sandbox = bwrapPass{}
+	c := *h.rt.agents["scout"].cli
+	c.StateRoot = func() []string { return []string{filepath.Join(t.TempDir(), "never")} }
+	h.rt.agents["scout"].cli = &c
+	trig := mustPost(t, h, bus.Message{Channel: "#general", Author: bus.Human, Text: "@scout hi"})
+	_ = h.rt.Turn(context.Background(), "scout", trig)
+	hist := h.bus.All("#general")
+	last := hist[len(hist)-1]
+	if last.Kind != bus.KindAlert || !strings.Contains(last.Text, "run `"+c.Name+"` once in a terminal") {
+		t.Fatalf("last = %+v", last)
+	}
+}

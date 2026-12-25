@@ -34,13 +34,15 @@ type chatEvent struct {
 // active channel, mention input, roster switching, approval prompts, and
 // apply-suggestion into the focused buffer.
 type chatModel struct {
-	rt     *runtime.Runtime
-	bus    *bus.Bus
-	apprs  *tools.Approvals
-	unread *unread.Store // F-017 read-mark store (nil = no markers)
-	agents []string
-	events chan chatEvent
-	cancel func()
+	rt *runtime.Runtime
+	// readOnly is the runtime's read-only turn (F-144); nil = no crew.
+	readOnly func(ctx context.Context, agent string, trigger bus.Message, mode, request string) error
+	bus      *bus.Bus
+	apprs    *tools.Approvals
+	unread   *unread.Store // F-017 read-mark store (nil = no markers)
+	agents   []string
+	events   chan chatEvent
+	cancel   func()
 
 	open     bool
 	focus    bool
@@ -73,6 +75,8 @@ func newChat(rt *runtime.Runtime) *chatModel {
 		apprs:  rt.Approvals(),
 		agents: rt.AgentIDs(),
 		events: make(chan chatEvent, 64),
+
+		readOnly: rt.ReadOnlyTurn,
 	}
 	c.channels = []string{"#general"}
 	for _, id := range c.agents {

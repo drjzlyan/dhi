@@ -36,7 +36,7 @@ func (m *Model) Commands() []surfaces.Command {
 		list := m.chat.skillList()
 		for _, k := range skills.Commands(list) {
 			k := k
-			add("Skill /"+k.Slug+" — "+k.Description, "chat", func() { m.chat.fillSkill(k.Slug) })
+			add("Skill /"+k.Slug+" — "+k.Description, "chat", func() { m.fillSkill(k.Slug) })
 		}
 		if n := skills.ShadowNote(list); n != "" {
 			add(n, "", func() {})

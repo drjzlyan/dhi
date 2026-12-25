@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/drjzlyan/dhi/internal/agentkit/behavior"
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 )
 
@@ -27,13 +28,13 @@ func TestParseModeCmd(t *testing.T) {
 		"/plan":             {"plan", ""},
 	}
 	for in, want := range cases {
-		mode, req, ok := parseModeCmd(in)
+		mode, req, ok := behavior.ParseMode(in)
 		if !ok || mode != want[0] || req != want[1] {
 			t.Errorf("%q = %q,%q,%v", in, mode, req, ok)
 		}
 	}
 	for _, in := range []string{"/planet x", "plan x", "/model x"} {
-		if _, _, ok := parseModeCmd(in); ok {
+		if _, _, ok := behavior.ParseMode(in); ok {
 			t.Errorf("%q must not be a mode command", in)
 		}
 	}

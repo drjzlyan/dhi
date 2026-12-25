@@ -2,7 +2,6 @@ package workspace
 
 import (
 	"context"
-	"strings"
 
 	"github.com/drjzlyan/dhi/internal/agentkit/behavior"
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
@@ -16,27 +15,9 @@ type readOnlyRunner interface {
 	ReadOnlyTurn(ctx context.Context, agent string, trigger bus.Message, mode, request string) error
 }
 
-// parseModeCmd reads "/plan <request>", "/review <what>" or "/ask <question>"
-// typed as a whole message. A bare command is still the command: it is
-// answered with its usage rather than posted as text.
-func parseModeCmd(text string) (mode, request string, ok bool) {
-	head, tail, _ := strings.Cut(strings.TrimSpace(text), " ")
-	switch strings.ToLower(head) {
-	case "/plan":
-		mode = behavior.ModePlan
-	case "/review":
-		mode = behavior.ModeReview
-	case "/ask":
-		mode = behavior.ModeAsk
-	default:
-		return "", "", false
-	}
-	return mode, strings.TrimSpace(tail), true
-}
-
 // modeCommand handles a mode message; false leaves it to post as text.
 func (p *chatPane) modeCommand(text string) bool {
-	mode, request, ok := parseModeCmd(text)
+	mode, request, ok := behavior.ParseMode(text)
 	if !ok {
 		return false
 	}

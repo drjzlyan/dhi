@@ -293,3 +293,80 @@ func TestTerminalScrollbackAndClose(t *testing.T) {
 		t.Fatalf("tabs = %d, want %d", len(m.terms), n-1)
 	}
 }
+
+// One pane owns the keyboard (F-204): the terminal takes it from the chat,
+// and gives it back. Both used to hold it, so typed text went to the
+// terminal while the status row and the cursor said chat.
+func TestTerminalAndChatNeverBothHoldTheKeyboard(t *testing.T) {
+	m := newChatEditor(t, "ok").m
+	feed(m, "ctrl+a")
+	if !m.chat.focus {
+		t.Fatal("chat not focused")
+	}
+	feed(m, "ctrl+t")
+	if zone, _ := m.StatusContext(); m.chat.focus || !m.termFocus || zone != "terminal" {
+		t.Fatalf("terminal open: chat=%v term=%v zone=%q", m.chat.focus, m.termFocus, zone)
+	}
+	m.FocusChat()
+	if m.termFocus || !m.chat.focus {
+		t.Fatal("the chat did not take the keyboard from the terminal")
+	}
+	typeKeys(m, "hello")
+	if !strings.Contains(plainView(m), "hello") {
+		t.Fatal("typed text did not reach the chat")
+	}
+	m.focusTerm()
+	feed(m, "ctrl+t") // blur: back where the user was
+	if m.termFocus || !m.chat.focus {
+		t.Fatal("leaving the terminal did not return to the chat")
+	}
+}
+
+// An install the chat asked for hands the keyboard back when it worked; a
+// failed one stays, so its output is what the user is looking at.
+func TestInstallFromChatGivesTheKeyboardBack(t *testing.T) {
+	for _, c := range []struct {
+		cmd  string
+		back bool
+		mark string
+	}{{"true", true, theme.GlyphCheck}, {"false", false, theme.GlyphCross}} {
+		m := newChatEditor(t, "ok").m
+		m.termEnv = os.Environ
+		m.FocusChat()
+		m.runToolInstall(ToolPlan{Tool: "bwrap", Argv: []string{c.cmd}})
+		if m.chat.focus {
+			t.Fatal("the install tab did not take the keyboard")
+		}
+		waitFor(t, m, func() bool { return m.terms[0].exited }, "the install exits")
+		if m.chat.focus != c.back || m.termFocus == c.back {
+			t.Errorf("%s: chat=%v term=%v", c.cmd, m.chat.focus, m.termFocus)
+		}
+		if !strings.Contains(plainView(m), c.mark+" install bwrap") {
+			t.Errorf("%s: tab is not marked %s", c.cmd, c.mark)
+		}
+	}
+}
+
+// The palette's skill entry works from a focused terminal too.
+func TestSkillFromPaletteTakesTheKeyboardFromTheTerminal(t *testing.T) {
+	m := newChatEditor(t, "ok").m
+	feed(m, "ctrl+t")
+	m.fillSkill("deploy")
+	if m.termFocus || !m.chat.focus || m.chat.input.Value != "/deploy " {
+		t.Fatalf("term=%v chat=%v input=%q", m.termFocus, m.chat.focus, m.chat.input.Value)
+	}
+}
+
+// A full-screen program starting in a hidden terminal takes nothing.
+func TestAltScreenInAClosedDrawerLeavesTheChatAlone(t *testing.T) {
+	m := newChatEditor(t, "ok").m
+	feed(m, "ctrl+t", "ctrl+t", "ctrl+t") // open, blur, close
+	m.FocusChat()
+	if m.drawerOpen || len(m.terms) == 0 {
+		t.Fatal("setup: want a closed drawer with a tab")
+	}
+	m.Update(teaMsg{kind: termMsgOut, tab: m.terms[0].id, chunk: []byte("\x1b[?1049h")})
+	if m.drawerOpen || m.termFocus || !m.chat.focus {
+		t.Fatalf("drawer=%v term=%v chat=%v", m.drawerOpen, m.termFocus, m.chat.focus)
+	}
+}
