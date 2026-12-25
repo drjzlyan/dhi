@@ -1,73 +1,63 @@
 # DHI — Architecture
 
-## Layer map (target state)
+DHI is one Go binary with a terminal interface (Bubble Tea). Agents are coding
+CLIs you already have (Claude Code, Codex, opencode and others). DHI starts one
+per turn, in a sandbox, and hands it DHI's own tools.
+
+## Layers
 
 ```
-cmd/dhi ──────────────► composition root: builds services, injects into TUI
-   │
-internal/
-  tui/            ◄─ depends only on service interfaces + domain
-    theme/          design tokens; the ONLY place colors are constructed
-    kit/            reusable primitives (Panel/Tabs/StatusLine/List/…)
-    app/            shell: registry, router, global keys, overlays
-    surfaces/       Surface contract + home/editor/files/term/trees/…
-  runtime/          agent orchestration: CLI runtimes (host agent CLIs) + bus
-  agentkit/         agent manifest spec, load/validate/package, registry
-  gitcore/          Git interface + CLI-backed impl (+fake) — worktree-first
-  workspace/        multi-repo model, .dhi/ management, VPath resolver
-  toolchain/        hermetic tool manager (M1): registry, verify, activate
-  sandbox/          path-jail + permission policies (OS-sandbox seam later)
-  marketplace/      pack install/index (M6)
-  doctor/           environment check suite shared by CLI + health panel
-  ansi/ testutil/   shared utilities
+cmd/dhi            entry point: builds the services and injects them
+internal/tui       the interface; depends on service interfaces only
+internal/agentkit  agents: who they are, what they know, how a turn runs
+internal/*         services: git, workspace, tasks, review, sandbox, settings…
 ```
 
-## Dependency rules (enforced by review; lint rules as layers land)
+Services never import `tui`. Every package starts with a comment that says what
+it is for; `go doc ./internal/<name>` prints it.
 
-1. `domain` types import nothing internal.
-2. Services never import `tui`.
-3. `tui` never imports concrete services — only interfaces, wired in `cmd`.
-4. `lipgloss.Color(` may appear **only** inside `internal/tui/theme`
-   (enforced by `theme/theme_test.go` today).
+| Area | Start here |
+|---|---|
+| Interface shell, views | `internal/tui/app`, `internal/tui/surfaces` |
+| Colours, spacing, glyphs | `internal/tui/theme` (the only place colours are made) |
+| Reusable components | `internal/tui/kit` |
+| Agent turns | `internal/agentkit/runtime`; one adapter per CLI in `clirun` |
+| Roles, personas, skills | `internal/agentkit/library`, `behavior`, `skills` |
+| Memory and recall | `internal/agentkit/memory`, `lessons`, `episode`, `recall` |
+| Teams | `internal/agentkit/org`, `starter`, `teamgen` |
+| DHI's tools for agents | `internal/agentkit/dhitools`, served by `internal/mcp` |
+| Integrations | `internal/agentkit/install`, `mcpserver`, `mcpbridge` |
+| Permissions | `internal/sandbox`, `internal/agentkit/scopes`, `tools` |
+| Tasks, worktrees, review | `internal/tasks`, `worktrees`, `review`, `gitcore` |
+| The user's environment and tools | `internal/hostenv`, `internal/hosttools` |
 
-## Shell ↔ Surface contract
+## An agent turn
 
-`surfaces.Surface` = `Meta / Init / Resize / Update(msg) / HandleKey(key) bool / View()`.
-The shell owns: tab bar, global keys (`1-9`, `tab`, `?`, `ctrl+c`), help
-overlay, statusline. Surfaces own everything below their body area and must
-render deterministically from `(state, width, height)`.
+1. A message on the bus names an agent (`bus`, `runtime`).
+2. The prompt is built from its role, persona, instructions, memory and the
+   thread. Text from anyone but the user is fenced as untrusted (`untrusted`).
+3. DHI opens a tool endpoint on loopback for this turn only.
+4. The CLI runs in the sandbox, in the task's worktree if it has one.
+5. Its stream becomes the live view, the trace and the reply. A mutation outside
+   the agent's scopes waits for an approval card.
+6. For task work DHI runs the project's own checks and sends failures back.
 
-Key-routing order: **global bindings → active surface `HandleKey`**.
-Non-key messages go to the active surface's `Update`; resizes broadcast to all.
+## Where state lives
 
-## Rendering & testing stance
+Everything about a workspace is in its `.dhi/` folder as plain TOML, JSON and
+Markdown. User settings are in `<config>/dhi`. There is no server and no
+telemetry; traces are exported only when you set `OTEL_EXPORTER_OTLP_*`.
 
-- Components render via explicit cell math where exactness matters (Panel),
-  lipgloss styles otherwise. No component reads wall-clock time; animation
-  drivers (M1) advance on injected tick messages so tests stay deterministic.
-- Golden snapshots are ANSI-stripped text under each package's
-  `testdata/goldens/`; regenerate with `DHI_UPDATE_GOLDENS=1`.
+## The interface
 
-## Multi-repo model (lands M1)
+- A view implements `surfaces.Surface`. The shell owns the tab bar, global keys,
+  overlays and the status line. Keys go to the shell first, then the view.
+- Rendering depends only on state and size, never on the clock.
+- Goldens in `testdata/goldens/` are the reference screens, and
+  `internal/tui/layoutcontract` renders each view from 40 to 200 columns.
 
-- `workspace.Repo{Key, Path, DefaultBranch}`; keys unique per workspace.
-- `VPath = repo:key + "/" + relpath`; single resolver maps to absolute paths.
-- `.dhi/workspace.toml` is the source of truth; discovery walks up to the
-  nearest `.dhi/`, else singleton-wraps a bare repo.
+## Decisions
 
-## Agent system shape (lands M3+)
-
-- Agent = manifest(runtime CLI, skills[], knowledge[], mcp[], tools
-  allowlist, model, timeout/retries).
-- Runtime turn loop: context build → sandbox-wrapped host-CLI spawn
-  in the task worktree (claude today; more CLIs per wave) → stream →
-  post message; fixture CLI stubs on a temp PATH drive all tests
-  offline (ADR-0013).
-- Memory: private per-agent journal+notes; shared KB with rg-based retrieval
-  behind a `KnowledgeStore` interface (embedding impl can replace later).
-
-## Isolation story
-
-- Installs: XDG-prefixed toolchain managed solely by DHI (ADR-0005).
-- Execution: path-jail restricts fs/shell ops to registered repos;
-  deny-by-default dangerous ops; OS-level sandbox adapters reserved (ADR-0006).
+The reasons are in [`docs/adr/`](adr/), one short record each. The most useful
+first: 0011 (no silent fallbacks), 0017 (tools served to agents), 0043 (standard
+formats), 0044 (your system is read-only), 0046 (untrusted text).

@@ -58,5 +58,5 @@ CI runs the non-regenerating set on every push/PR (see
 `scripts/screenshots.sh` regenerates `docs/assets/*.png` for the README. It
 seeds a demo workspace (`go run ./scripts/demo <dir>`), drives the real TUI
 in a private tmux server at fixed sizes, and renders the captures with
-freeze. Needs tmux, python3 and an installed DHI toolchain.
+freeze. Needs tmux and python3.
 
