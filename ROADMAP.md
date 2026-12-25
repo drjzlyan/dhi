@@ -1194,3 +1194,4 @@ Tracker: `docs/gaps.md` (one checkbox per gap; that file is the source of truth)
 - [x] F-203 plugin hooks run in read-only turns; an oversized claude prompt keeps DHI's tools
 - [x] F-204 live Linux run: one pane holds the keyboard; /ask, /plan and /review are read-only in the crew sidebar; a never-run CLI names the fix
 - [x] F-205 agents' git identity under bubblewrap; .dhi/cache writable in the sandbox; opencode keeps DHI's tools after a move into a worktree
+- [x] F-206 a run whose CLI never loaded DHI's tools says so in its thread

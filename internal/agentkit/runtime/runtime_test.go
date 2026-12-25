@@ -30,7 +30,7 @@ for a in "$@"; do
   printf '%s' "$a" | base64 | tr -d '\n' >> "$DUMPDIR/cli-args.dump"
   printf '\n' >> "$DUMPDIR/cli-args.dump"
 done
-RES=$(printf '%s' "$2" | awk '{ if (NR>1) printf "%s", "\\n"; gsub(/"/, "\\\""); printf "%s", $0 }')
+` + listToolsSh + `RES=$(printf '%s' "$2" | awk '{ if (NR>1) printf "%s", "\\n"; gsub(/"/, "\\\""); printf "%s", $0 }')
 printf '%s\n' '{"type":"system","subtype":"init"}'
 printf '%s\n' "{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"$RES\",\"total_cost_usd\":0,\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}"
 exit 0

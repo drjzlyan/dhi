@@ -98,8 +98,10 @@ var OpenCode = &CLI{
 	// `opencode debug config` lists both). So DHI's `dhi` server joins
 	// the run while the user's providers/auth survive. Their own MCP
 	// servers are switched off per run (F-200, opencodemcp.go).
-	MCPOK:        true,
-	MCPConfigEnv: "OPENCODE_CONFIG",
+	MCPOK: true,
+	// Seen live 2026-12-25: 1.19.0, fresh and resumed (F-205).
+	ListsToolsAtStart: true,
+	MCPConfigEnv:      "OPENCODE_CONFIG",
 	MCPConfigFile: func(endpoint string) string {
 		return fmt.Sprintf(
 			`{"$schema":"https://opencode.ai/config.json","mcp":{"dhi":{"type":"remote","url":%q,"enabled":true,"oauth":false}}}`,

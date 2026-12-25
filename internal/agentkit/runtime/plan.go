@@ -145,6 +145,7 @@ func (r *Runtime) ReadOnlyTurn(ctx context.Context, agentID string, trigger bus.
 	})
 	r.recordRun(trigger, run)
 	r.recordSpend(run, task.Slug)
+	missed := serve.missed(e, run)
 	if run.Status != tasks.RunOK {
 		outcome = run.Error
 		return refuse("the %s turn failed: %s", mode, run.Error)
@@ -152,6 +153,9 @@ func (r *Runtime) ReadOnlyTurn(ctx context.Context, agentID string, trigger bus.
 	summary := strings.TrimSpace(sanitizeReply(run.Summary))
 	outcome = summary
 	if mode != behavior.ModePlan {
+		if missed {
+			r.notice(trigger, agentID, missedToolsText(e.cli.Name))
+		}
 		if summary != "" {
 			_, _ = r.cfg.Bus.Post(bus.Message{
 				Channel: trigger.Channel, Thread: trigger.Thread,
@@ -165,6 +169,9 @@ func (r *Runtime) ReadOnlyTurn(ctx context.Context, agentID string, trigger bus.
 	got := steps
 	mu.Unlock()
 	if len(got) == 0 {
+		if missed {
+			return refuse("I produced no plan: %s. %s", missedToolsText(e.cli.Name), summary)
+		}
 		return refuse("I produced no plan: plan_update was never called, so there is nothing to approve. %s", summary)
 	}
 	return r.gatePlan(ctx, agentID, trigger, summary, got)

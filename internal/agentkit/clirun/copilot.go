@@ -116,10 +116,12 @@ var Copilot = &CLI{
 	// session only). Live 1.0.88 (M32): the workspace .mcp.json the
 	// adapter used to write was no longer loaded — the agent reported
 	// DHI's tools missing — and nothing is left in the worktree now.
-	MCPOK:         true,
-	MCPConfigArgs: func(_, endpoint string) []string { return copilotMCPArgs(endpoint) },
-	ListOwnMCP:    copilotListOwnMCP,
-	OwnMCPOff:     copilotOwnMCPOff,
+	MCPOK: true,
+	// Seen live 2026-12-25: 2 runs on a plain prompt, fake model.
+	ListsToolsAtStart: true,
+	MCPConfigArgs:     func(_, endpoint string) []string { return copilotMCPArgs(endpoint) },
+	ListOwnMCP:        copilotListOwnMCP,
+	OwnMCPOff:         copilotOwnMCPOff,
 }
 
 // copilotItem is the union shape of one JSONL envelope line.
