@@ -1,5 +1,5 @@
 // Package vt is the terminal drawer's screen (F-061): a full VT emulator
-// (charmbracelet/x/vt, ADR-0030) sized exactly to the visible pane, so
+// (charm.land/cvt, formerly charmbracelet/x/vt; ADR-0030) sized exactly to the visible pane, so
 // full-screen programs — vim, htop, less, git's pager — run in the
 // drawer with their alternate screen, scroll regions and cursor moves.
 // Session colors are CONTENT and pass through (the theme-only color rule
@@ -11,7 +11,7 @@ import (
 	"io"
 	"strings"
 
-	xvt "github.com/charmbracelet/x/vt"
+	xvt "charm.land/cvt"
 
 	"github.com/drjzlyan/dhi/internal/ansi"
 )
