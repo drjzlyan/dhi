@@ -45,6 +45,10 @@ func (f Failure) Failover() bool {
 // the reason follows. A retry would repeat the loop or the spend.
 const GuardPrefix = "stopped by DHI: "
 
+// NoStatePhrase is in the run error of a CLI that was never run here, so
+// its sandbox has no folder to bind (F-113). Only the user can fix that.
+const NoStatePhrase = "no state folder yet"
+
 // failurePatterns are matched lower-cased against the run error and the
 // stream's error lines, first class wins. Order matters: overflow text
 // ("too long") must not be mistaken for anything else, and auth beats a
@@ -62,7 +66,7 @@ var failurePatterns = []struct {
 	}},
 	{FailAuth, []string{
 		"invalid api key", "/login", "not logged in", "unauthorized", " 401",
-		"authentication", "codex login", "please log in",
+		"authentication", "codex login", "please log in", NoStatePhrase,
 	}},
 	{FailRateLimit, []string{
 		" 429", "rate limit", "rate_limit", "overloaded", " 529", "usage limit",

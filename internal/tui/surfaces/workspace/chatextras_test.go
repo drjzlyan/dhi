@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/drjzlyan/dhi/internal/agentkit/behavior"
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 	"github.com/drjzlyan/dhi/internal/agentkit/skills"
 )
@@ -42,8 +43,8 @@ func TestBuiltinSetCoversEveryComposerParser(t *testing.T) {
 		}
 	}
 	for _, in := range []string{"/plan x", "/review x", "/ask x"} {
-		if mode, _, ok := parseModeCmd(in); !ok || !skills.Builtin(mode) {
-			t.Errorf("parseModeCmd(%q) = %q,%v", in, mode, ok)
+		if mode, _, ok := behavior.ParseMode(in); !ok || !skills.Builtin(mode) {
+			t.Errorf("behavior.ParseMode(%q) = %q,%v", in, mode, ok)
 		}
 	}
 	if _, ok := parseModelCmd("/model"); !ok || !skills.Builtin("model") {

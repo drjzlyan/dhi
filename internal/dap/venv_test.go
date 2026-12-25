@@ -17,8 +17,10 @@ func TestStartDebugpyPrefersProjectVenv(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := `{"seq":1,"type":"response","request_seq":1,"success":true,"command":"initialize"}`
-	script := "#!/bin/sh\ncase \"$1\" in\n-c) exit 0;;\n-m) printf 'Content-Length: " + strconv.Itoa(len(body)) +
-		"\\r\\n\\r\\n%s' '" + body + "'; exec sleep 30;;\nesac\n"
+	// Built-ins only (nothing is on PATH): answer once the request is in, then
+	// stay until the client hangs up.
+	script := "#!/bin/sh\ncase \"$1\" in\n-c) exit 0;;\n-m) read -r _; printf 'Content-Length: " + strconv.Itoa(len(body)) +
+		"\\r\\n\\r\\n%s' '" + body + "'; while read -r _; do :; done;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(vbin, "python"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

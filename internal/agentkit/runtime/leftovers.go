@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +27,7 @@ var leftoverSettle = 2 * time.Second
 type leftover struct {
 	pid  int
 	name string
+	args []string // the first few; the environment follows them
 }
 
 func runMark(runID string) string {
@@ -50,7 +52,7 @@ func leftovers(mark string) []leftover {
 		}
 		f := strings.Fields(line)
 		if pid, err := strconv.Atoi(f[0]); err == nil && len(f) > 1 {
-			out = append(out, leftover{pid, filepath.Base(f[1])})
+			out = append(out, leftover{pid, filepath.Base(f[1]), f[2:min(len(f), 4)]})
 		}
 	}
 	return out
@@ -66,16 +68,23 @@ func stopLeftovers(ls []leftover) {
 
 // reportLeftovers runs after a CLI ended by itself. What it left running may
 // be wanted (a dev server), so the thread names it and how to stop it. A
-// quiet run has no thread to ask: DHI stops it.
-func (r *Runtime) reportLeftovers(trigger bus.Message, agentID, mark string, quiet bool) {
+// quiet run has no thread to ask: DHI stops it. helper is the CLI's own
+// background process (CLI.Helper), which is always stopped.
+func (r *Runtime) reportLeftovers(trigger bus.Message, agentID, mark, helper string, quiet bool) {
 	if runtime.GOOS != "darwin" {
 		return
 	}
 	r.bg.Add(1)
 	go func() {
 		defer r.bg.Done()
-		if len(leftovers(mark)) == 0 {
+		first := leftovers(mark)
+		if len(first) == 0 {
 			return
+		}
+		for _, l := range first {
+			if helper != "" && slices.Contains(l.args, helper) {
+				stopLeftovers([]leftover{l})
+			}
 		}
 		time.Sleep(leftoverSettle)
 		ls := leftovers(mark)

@@ -10,12 +10,15 @@
 - F-194: "new" is measured against `.dhi/tmp/crew-seen.json`, fixed while CREW is open.
 - Bug found live and fixed: `[`/`]` typed in the composer switched sections (in v0.7.0 too).
 - F-196 (follow-up PR after #26 merged; user's yes): read-only turns ask before each MCP call, even with network on `auto`. They ask per tool under `tools.ReadOnlyMCP`, because an "always" remembered for `network` would otherwise answer silently.
-- Open, older than F-196 (see its "Known gaps"): `ReadOnlyTurn` passes no plugin hooks.
+- F-203 (branch `open-items`): `ReadOnlyTurn` runs plugin hooks, under the agent's usual exec scope (the turn's own denies exec, which skipped them). Claude's stdin path builds the same flags as argv.
+- F-204 (branch `linux-live`): live run in Docker (Debian 13 arm64, opencode 1.19.0, fake model). Bubblewrap install wait, `^x` while waiting, caches, hidden secrets, read-only home, leftovers and the own-MCP gate all hold. Found and fixed: terminal and chat both held the keyboard (`focusTerm`/`blurTerm` are the way in and out now); the sidebar sent /ask, /plan, /review as text, so a normal turn could write; a never-run CLI ended in "exited with an error". Open: under bubblewrap an agent's own `git commit` has no author identity (~/.gitconfig is not bound); DHI's `git_commit` tool is the intended way (not run live there).
 - F-197: before each codex spawn DHI runs `codex mcp list --json` in the run's folder and sandbox and switches every server off with one `mcp_servers={…}` override, placed before `mcp_servers.dhi.*` (after it, it wipes DHI's). Gotcha: `codex exec` trusts an unseen folder by itself and then loads the repo's `.codex/config.toml`, but `mcp list` hides those servers, so the list is taken with the folder and its parents trusted. The listing runs with `clirun.NoNetworkEnv`: codex contacts url servers while listing and sends the env values their entry asks for. Claude now gets `--strict-mcp-config` on runs without DHI's tools too. Rerun `DHI_LIVE_MCP=1 go test ./internal/agentkit/clirun -run TestCodexOffersOnly` on a new codex version (no tokens; checked on 0.167.0).
-- Open: opencode, cursor-agent and copilot may load the user's own MCP servers in normal turns (F-197 "Not covered").
 - F-198 (branch `live-run-fixes`, on top of `codex-mcp-gate`): first real task on both real CLIs. Claude finished; codex looped forever because `work_branch` took a card from the thread already on it. `tasks.JoinThread` adds a thread, `BindThread` still moves the card. The other five fixes are in the spec.
 - F-199 (branch `codex-open-items`): per-run folder trust for codex; `DHI_RUN_ID` marks what a run starts (`runtime/leftovers.go`). Live gotchas: opencode, cursor and copilot need the real XDG folders, so choose the engine in the demo's agent files instead; a fallback engine can answer for a CLI that is signed out, so read the run log.
-- Open: opencode loads the user's MCP servers past the approval cards (seen live, F-199 "Not covered").
+- F-200 (branch `opencode-mcp-gate`): opencode's servers go off through `OPENCODE_CONFIG_CONTENT`, built from `opencode debug config`. Rerun `DHI_LIVE_MCP=1 go test ./internal/agentkit/clirun -run OffersOnlyDHIs` on a new version (no tokens; without `-run` the flag also starts tests that use real accounts). opencode's docs describe a newer config shape (`mcp.servers`, `disabled`); 1.19.0 resolves it to the old one, and DHI refuses a shape it does not know.
+- Live runs: DHI opens a setup page on first launch and typed text lands in it. Redirect `XDG_CONFIG_HOME` and look at the screen before typing.
+- F-201 (branch `copilot-mcp-gate`): copilot's servers go off by name from `copilot mcp list --json`, which matches what a run loads (trusted folder or not).
+- F-202 (branch `cursor-mcp-gate`): cursor-agent gets a per-run `CURSOR_DATA_DIR` plus `--plugin-dir`; never pass `--approve-mcps` again (it ignores the switched-off list). Recheck on a new version with `DHI_LIVE_MCP=1 go test ./internal/agentkit/clirun -run TestLiveCursorMCP` (two short turns).
 - To repeat the live run: real HOME (the CLIs' logins), throwaway `XDG_CONFIG_HOME`/`XDG_DATA_HOME`, demo workspace, tmux. Always watch `.dhi/agents/<id>/runs`: a loop costs real quota.
 - PR #26 was merged with the user's admin override: the macOS CI job never got a runner in four tries. Get a green macOS run before tagging.
 - Run live on real claude 2.1.355 and codex 0.167.0 (F-198). Not run live: opencode, cursor-agent, copilot, antigravity, an MCP server over the internet, Linux.
@@ -211,7 +214,7 @@
   packed-only default-ref copy is the asking `default-ref/<member>` repair (bubblewrap only).
 - A CLI whose state folder does not exist yet (never run/signed in) is named before spawning under
   bubblewrap ("run `claude` once in a terminal to sign in"); DHI does not create it.
-- Open: the new waiting/cache paths are unit-tested, not re-run live in Docker.
+- The waiting/cache paths were re-run live in Docker in F-204.
 
 ### Session 61 (M35: every keyboard, paste & copy, standard skills + MCP, sign-in, re-runnable setup, branch `m35`)
 

@@ -145,19 +145,10 @@ func (r *Runtime) cliTurn(ctx context.Context, e *entry, trigger bus.Message, tl
 	}
 	hookCtx := ""
 	if hk != nil {
-		start := hk.Fire(ctx, hooks.Input{Event: hooks.SessionStart, Source: "startup"})
-		sub := hk.Fire(ctx, hooks.Input{Event: hooks.UserPromptSubmit, Prompt: trigger.Text})
-		if sub.Blocked {
-			why := ""
-			for _, rec := range sub.Records {
-				if rec.Kind == hooks.Denied {
-					why = rec.Detail
-				}
-			}
-			r.humanNote(trigger, e.m.ID, "Not started: the plugin hook "+sub.By+" blocked this message: "+why)
+		var blocked bool
+		if hookCtx, blocked = r.fireStartHooks(ctx, hk, e, trigger, trigger.Text); blocked {
 			return nil
 		}
-		hookCtx = joinHookCtx(start.Context, sub.Context)
 		defer func() {
 			hk.Fire(context.WithoutCancel(ctx), hooks.Input{Event: hooks.Stop, Prompt: tl.outcome})
 		}()
@@ -351,8 +342,11 @@ func (r *Runtime) cliTurn(ctx context.Context, e *entry, trigger bus.Message, tl
 		if !fail.Retryable() || attempt >= e.m.Retries ||
 			fail == clirun.FailOverflow && level == maxCompaction {
 			msg := humanFailure(fail, e.cli)
-			if run.StopReason != "" {
+			switch {
+			case run.StopReason != "":
 				msg = guardAlert(run)
+			case strings.Contains(run.Error, clirun.NoStatePhrase):
+				msg = "I couldn't finish: " + run.Error + "." // it names the fix
 			}
 			r.alert(trigger, e.m.ID, msg)
 			return fmt.Errorf("%w (%w)", lastErr, errAlerted)
@@ -550,12 +544,27 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 		}
 		return run, nil
 	}
+	runDir, runEnv, dropRunDir, err := r.prepareRun(e, workdir, in.mcpEndpoint)
+	if err != nil {
+		run.Status = tasks.RunError
+		run.Error = fmt.Sprintf("%s: cannot keep the MCP servers from its own config out of the run (%v); not starting, because their tools would skip DHI's approvals", e.cli.Name, err)
+		if !in.quiet {
+			r.notice(trigger, e.m.ID, run.Error)
+		}
+		return run, nil
+	}
+	defer dropRunDir()
+	var runDirs []string
+	if runDir != "" {
+		runDirs = []string{runDir}
+		sbx = r.spawnSandbox(e, runDirs...)
+	}
 	argv := append([]string{e.cliPath}, e.cli.BuildArgs(clirun.RunInput{
 		Prompt: prompt, System: system,
 		Model: model, Workdir: workdir, Stdin: stdin,
 		Resume: in.resume, MaxTurns: in.maxTurns,
 		MCPConfig: in.mcpConfig, MCPURL: in.mcpEndpoint, MCPGeminiDir: in.mcpGeminiDir,
-		HooksConfig: in.hooksConfig, OwnMCPOff: ownMCPOff,
+		HooksConfig: in.hooksConfig, OwnMCPOff: ownMCPOff, RunDir: runDir,
 		DenyWeb: denyWeb, ReadOnly: in.readOnly, Images: imagesFor(e.cli, images),
 	})...)
 	wrapped, err := sbx.Wrap(argv)
@@ -563,7 +572,7 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 		// The IDE never blocks on it (ADR-0044): the turn waits here until
 		// the human installs bubblewrap, then continues as if nothing
 		// happened.
-		wrapped, err = r.waitForHelper(ctx, e, trigger, argv)
+		wrapped, err = r.waitForHelper(ctx, e, trigger, argv, runDirs)
 	}
 	if err != nil {
 		run.Status = tasks.RunError
@@ -581,6 +590,20 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 	cmd.Dir = workdir
 	mark := runMark(run.ID)
 	cmd.Env = setEnv(r.cliEnv(e.cli, e.m.ID, in.mcpConfig), mark)
+	for _, kv := range runEnv {
+		cmd.Env = setEnv(cmd.Env, kv)
+	}
+	if e.cli.OwnMCPEnv != nil {
+		kvs, err := e.cli.OwnMCPEnv(ownMCPOff, in.mcpEndpoint)
+		if err != nil {
+			run.Status = tasks.RunError
+			run.Error = err.Error()
+			return run, nil
+		}
+		for _, kv := range kvs {
+			cmd.Env = setEnv(cmd.Env, kv)
+		}
+	}
 	cmd.Cancel = func() error {
 		err := killTree(cmd.Process)
 		stopLeftovers(leftovers(mark))
@@ -711,7 +734,7 @@ func (r *Runtime) spawnOnce(ctx context.Context, e *entry, trigger bus.Message, 
 	run.Finished = time.Now().UTC()
 	run.Exit = exitCode(waitErr)
 	if spawnCtx.Err() == nil { // the CLI ended by itself
-		r.reportLeftovers(trigger, e.m.ID, mark, in.quiet)
+		r.reportLeftovers(trigger, e.m.ID, mark, e.cli.Helper, in.quiet)
 	}
 
 	switch {
@@ -995,37 +1018,6 @@ func (r *Runtime) serveToolsFor(e *entry, trigger bus.Message, tt turnTools) *se
 			stopAll()
 		}
 		return sess
-	}
-	// Project-file adapters (cursor) need the config inside the worktree
-	// at a fixed relative path; write it there and git-exclude it so the
-	// agent's own commits never pick it up. The exclude line is a change to
-	// your repo, so it is added once, after you say yes (F-112).
-	if e.cli.MCPProjectFile != "" && e.cli.MCPConfigFile != nil {
-		dir := r.cliWorkdir(trigger)
-		if err := r.askExclude(e.m.ID, dir, e.cli.MCPProjectFile); err != nil {
-			stopAll()
-			r.notice(trigger, e.m.ID, "IDE tools unavailable this turn: "+err.Error())
-			return nil
-		}
-		path := filepath.Join(dir, e.cli.MCPProjectFile)
-		_, statErr := os.Stat(filepath.Dir(path))
-		madeDir := os.IsNotExist(statErr) // ours to remove again (live: an empty .cursor/ was left)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
-			if werr := os.WriteFile(path, []byte(e.cli.MCPConfigFile(endpoint)), 0o644); werr == nil {
-				sess.configPath = path
-				sess.stop = func() {
-					_ = os.Remove(path)
-					if madeDir {
-						_ = os.Remove(filepath.Dir(path)) // only if still empty
-					}
-					stopAll()
-				}
-				return sess
-			}
-		}
-		stopAll()
-		r.notice(trigger, e.m.ID, "IDE tools unavailable this turn: cannot write "+e.cli.MCPProjectFile)
-		return nil
 	}
 	// File-delivered adapters get a temp config; inline adapters
 	// (codex) take the endpoint straight on argv.
@@ -1552,94 +1544,13 @@ func truncateRunes(s string, n int) string {
 	return string(r[:n-1]) + "…"
 }
 
-// excludePath is the info/exclude file git reads for worktree (a linked
-// worktree's lives in the common git dir) and the pattern for rel.
-func excludePath(worktree, rel string) (string, string, bool) {
-	gitDir := filepath.Join(worktree, ".git")
-	if fi, err := os.Stat(gitDir); err == nil && !fi.IsDir() {
-		b, err := os.ReadFile(gitDir)
-		if err != nil {
-			return "", "", false
-		}
-		const prefix = "gitdir:"
-		line := strings.TrimSpace(string(b))
-		if !strings.HasPrefix(line, prefix) {
-			return "", "", false
-		}
-		gd := strings.TrimSpace(strings.TrimPrefix(line, prefix))
-		if !filepath.IsAbs(gd) {
-			gd = filepath.Join(worktree, gd)
-		}
-		gitDir = gd
-		// A linked worktree's gitdir is .git/worktrees/<name>; git reads
-		// info/exclude only from the common dir (live M32: DHI's own
-		// git_commit swept .cursor/mcp.json into a task branch).
-		if b, err := os.ReadFile(filepath.Join(gitDir, "commondir")); err == nil {
-			common := strings.TrimSpace(string(b))
-			if !filepath.IsAbs(common) {
-				common = filepath.Join(gitDir, common)
-			}
-			gitDir = filepath.Clean(common)
-		}
-	} else if err != nil {
-		return "", "", false
-	}
-	return filepath.Join(gitDir, "info", "exclude"), "/" + filepath.ToSlash(rel), true
-}
-
-// excluded reports whether the exclude file already lists pattern.
-func excluded(ex, pattern string) bool {
-	b, err := os.ReadFile(ex)
-	if err != nil {
-		return false
-	}
-	for _, l := range strings.Split(string(b), "\n") {
-		if strings.TrimSpace(l) == pattern {
-			return true
-		}
-	}
-	return false
-}
-
-// askExclude makes sure git ignores the per-turn file rel in worktree:
-// already listed, or added after the human approves the one line. The
-// line stays (info/exclude is local, never committed, shared by every
-// worktree of the repo), so the card appears once per repo. Its scope is
-// not a write grant: the agent's sandbox does not gain the file. Not a
-// git repo: nothing to protect.
-func (r *Runtime) askExclude(agentID, worktree, rel string) error {
-	ex, pattern, ok := excludePath(worktree, rel)
-	if !ok || excluded(ex, pattern) {
-		return nil
-	}
-	if r.cfg.Approvals == nil {
-		return fmt.Errorf("%s needs a line in %s so its per-turn file stays out of git, and no approvals queue is running", rel, ex)
-	}
-	if err := r.cfg.Approvals.AskScope(context.Background(), agentID, "git-exclude:"+ex, sandbox.OpWrite, ex,
-		"add the line "+pattern+" so the per-turn "+rel+" DHI writes for "+agentID+" is never committed"); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(ex), 0o755); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(ex, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	_, werr := f.WriteString(pattern + "\n")
-	if cerr := f.Close(); werr == nil {
-		werr = cerr
-	}
-	return werr
-}
-
 // helperPoll is how often a waiting turn looks for the sandbox helper.
 var helperPoll = 3 * time.Second
 
 // waitForHelper parks a turn whose sandbox helper (bwrap) is missing: the
 // thread says why and how to install it, OnHelperMissing raises the
 // install card, and the turn continues once bwrap is on the system.
-func (r *Runtime) waitForHelper(ctx context.Context, e *entry, trigger bus.Message, argv []string) ([]string, error) {
+func (r *Runtime) waitForHelper(ctx context.Context, e *entry, trigger bus.Message, argv, runDirs []string) ([]string, error) {
 	r.notice(trigger, e.m.ID, "waiting for bubblewrap: agents run inside it on Linux. Install it (the editor shows the command: :install bwrap); this turn continues once it is installed.")
 	if r.cfg.OnHelperMissing != nil {
 		r.cfg.OnHelperMissing()
@@ -1651,7 +1562,7 @@ func (r *Runtime) waitForHelper(ctx context.Context, e *entry, trigger bus.Messa
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-t.C:
-			wrapped, err := r.spawnSandbox(e).Wrap(argv)
+			wrapped, err := r.spawnSandbox(e, runDirs...).Wrap(argv)
 			if !errors.Is(err, sandbox.ErrHelperMissing) {
 				return wrapped, err
 			}
@@ -1669,7 +1580,7 @@ func missingState(c *clirun.CLI, sb sandbox.Sandbox) string {
 	}
 	for _, root := range c.StateRoot() {
 		if _, err := os.Stat(root); err != nil {
-			return fmt.Sprintf("%s has no state folder yet (%s): run `%s` once in a terminal to sign in, then ask again", c.Name, root, c.Name)
+			return fmt.Sprintf("%s has "+clirun.NoStatePhrase+" (%s): run `%s` once in a terminal to sign in, then ask again", c.Name, root, c.Name)
 		}
 	}
 	return ""

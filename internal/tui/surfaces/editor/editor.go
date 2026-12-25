@@ -321,17 +321,18 @@ type Model struct {
 	taskPick       *kit.Palette                // :task picker (modeTasks, F-146)
 	taskDiags      map[string][]lsp.Diagnostic // problems from the last task's output (F-146)
 
-	drawerOpen  bool
-	termCopy    string // text a terminal program copied (OSC 52), not yet sent
-	bufGeom     bufGeom
-	dragFrom    *textbuf.Pos // where a mouse drag in the buffer started
-	termFocus   bool
-	terms       []*termTab
-	activeTerm  int
-	termSplit   [2]int // tab ids shown side by side, left then right (F-141); 0 = none
-	cancelTerms []context.CancelFunc
-	termMsgs    chan teaMsg
-	termEnv     func() []string
+	drawerOpen    bool
+	termCopy      string // text a terminal program copied (OSC 52), not yet sent
+	bufGeom       bufGeom
+	dragFrom      *textbuf.Pos // where a mouse drag in the buffer started
+	termFocus     bool
+	chatAfterTerm bool // the chat had the keyboard before the terminal took it (F-204)
+	terms         []*termTab
+	activeTerm    int
+	termSplit     [2]int // tab ids shown side by side, left then right (F-141); 0 = none
+	cancelTerms   []context.CancelFunc
+	termMsgs      chan teaMsg
+	termEnv       func() []string
 
 	memEvents chan struct{} // workspace roster pings (P1 re-resolution)
 	memCancel func()
@@ -2431,6 +2432,7 @@ func (m *Model) FocusChat() bool {
 	if m.chat == nil {
 		return false
 	}
+	m.termFocus, m.chatAfterTerm = false, false
 	m.chat.Focus()
 	return true
 }

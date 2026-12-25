@@ -88,9 +88,8 @@ var CursorAgent = &CLI{
 		if in.Resume != "" {
 			args = append(args, "--resume", in.Resume)
 		}
-		if in.MCPURL != "" {
-			// Auto-approve the served MCP server without a prompt.
-			args = append(args, "--approve-mcps")
+		if in.RunDir != "" && in.MCPURL != "" {
+			args = append(args, "--plugin-dir", filepath.Join(in.RunDir, cursorPluginDir))
 		}
 		return args
 	},
@@ -101,14 +100,11 @@ var CursorAgent = &CLI{
 	ParseStream: cursorParseStream,
 	Finalize:    cursorFinalize,
 	Version:     cursorVersion,
-	// MCPOK: cursor-agent reads a project-local .cursor/mcp.json (no
-	// argv/env override), so the runtime writes it into the worktree and
-	// git-excludes it; live-verified 2026-09-26 on 2026.09.26.
-	MCPOK: true,
-	MCPConfigFile: func(endpoint string) string {
-		return fmt.Sprintf(`{"mcpServers":{"dhi":{"url":%q}}}`, endpoint)
-	},
-	MCPProjectFile: ".cursor/mcp.json",
+	// MCPOK: DHI's endpoint comes as a per-run plugin folder, the only
+	// server the run loads (F-202); live-verified on 2026.10.22.
+	MCPOK:      true,
+	PrepareRun: cursorPrepareRun,
+	Helper:     "worker-server", // tied to the run's CURSOR_DATA_DIR
 	// ReadsAgentsMD: a canary in AGENTS.md reached the model in an empty git
 	// dir on 2026.10.12 (F-124).
 	ReadsAgentsMD: true,

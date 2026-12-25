@@ -38,13 +38,6 @@ func TestCursorBuildArgs(t *testing.T) {
 	}
 }
 
-func TestCursorBuildArgsMCP(t *testing.T) {
-	got := CursorAgent.BuildArgs(RunInput{Prompt: "p", MCPURL: "http://127.0.0.1:1/mcp"})
-	if !containsStr(got, "--approve-mcps") {
-		t.Fatalf("MCP run must auto-approve servers: %v", got)
-	}
-}
-
 func TestCursorParseStreamAndFinalize(t *testing.T) {
 	events := parse(CursorAgent, cursorFixture)
 	var final string
@@ -115,9 +108,6 @@ func TestCursorResultErrorFails(t *testing.T) {
 func TestCursorLiveVerified(t *testing.T) {
 	if CursorAgent.Tested == "" {
 		t.Fatal("cursor-agent was live-verified on 2026.09.26; Tested must be set")
-	}
-	if CursorAgent.MCPProjectFile != ".cursor/mcp.json" {
-		t.Fatalf("cursor MCP delivery must be a project file: %q", CursorAgent.MCPProjectFile)
 	}
 }
 

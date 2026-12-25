@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 	"github.com/drjzlyan/dhi/internal/agentkit/clirun"
@@ -70,6 +69,7 @@ func newHarnessMulti(t *testing.T, agentDoc string, scripts map[string]string) *
 	if err != nil {
 		t.Fatal(err)
 	}
+	drainTurns(t, rt)
 	return &harness{ws: ws, bus: b, rt: rt, binDir: binDir, dumpDir: dumpDir}
 }
 
@@ -360,54 +360,6 @@ func (failingKB) Approve(id string) (knowledge.Entry, error) {
 
 // compile-time guard: the registry seam is what tests stub.
 var _ = clirun.NewRegistry
-
-// TestServeToolsProjectFileExcluded pins the cursor delivery: the
-// per-turn config lands at <worktree>/.cursor/mcp.json, is git-excluded
-// so no commit captures it, and both vanish on stop.
-func TestServeToolsProjectFileExcluded(t *testing.T) {
-	h := newHarnessMulti(t, docTools("cursor-agent", `"memory_append"`),
-		map[string]string{"cursor-agent": silentStub})
-	h.rt.cfg.Memory = memory.Open(h.ws)
-	if err := os.MkdirAll(filepath.Join(h.ws.Root, ".git"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	ap := tools.NewApprovals()
-	h.rt.cfg.Approvals = ap
-	go func() { // the one-time exclude card (F-112)
-		for i := 0; i < 400; i++ {
-			if l := ap.List(); len(l) > 0 {
-				ap.Resolve(l[0].ID, true)
-				return
-			}
-			time.Sleep(5 * time.Millisecond)
-		}
-	}()
-	serve := h.rt.serveTools(h.rt.agents["scout"], bus.Message{Channel: "#general"})
-	if serve == nil {
-		t.Fatal("no serve session for cursor-agent")
-	}
-	path := filepath.Join(h.ws.Root, ".cursor", "mcp.json")
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("project config not written: %v", err)
-	}
-	exclude := filepath.Join(h.ws.Root, ".git", "info", "exclude")
-	ex, _ := os.ReadFile(exclude)
-	if !strings.Contains(string(ex), "/.cursor/mcp.json") {
-		t.Fatalf("project config not git-excluded:\n%s", ex)
-	}
-	serve.stop()
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("project config survived stop: %v", err)
-	}
-	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
-		t.Fatalf("the .cursor dir DHI made survived stop: %v", err)
-	}
-	// The exclude line stays (M32): info/exclude is shared by every
-	// worktree, and another turn's config may still be on disk.
-	if ex2, _ := os.ReadFile(exclude); strings.Count(string(ex2), "/.cursor/mcp.json") != 1 {
-		t.Fatalf("exclude line should stay, once:\n%s", ex2)
-	}
-}
 
 // TestRunRecordsStdinDelivery pins G-A4: a prompt over the argv budget
 // leaves a trace in the run record; a normal one does not.

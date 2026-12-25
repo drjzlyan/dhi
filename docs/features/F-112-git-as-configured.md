@@ -23,6 +23,7 @@ Status: done (M36 P4) · ADR-0044 · amends F-083
 - DHI no longer reads `gh auth token` for pushes; the user's credential helper or ssh key is used.
 - Workspace-only identity is remembered in the workspace's setup state; a safe repair gives members
   added later the same identity.
+- (Superseded by F-202: cursor's config no longer goes into the repo, and the exclude card is gone.)
 - No silent writes into repos: cursor's per-turn `.cursor/mcp.json` needs one `/.cursor/mcp.json`
   line in `.git/info/exclude`, added once per repo after an approval card (its own scope, which does
   not widen the agent's sandbox); refused, the turn runs without IDE tools. Under bubblewrap a

@@ -133,7 +133,7 @@ func (m *Model) sendToTerm(text string) string {
 	}
 	t.screen.Paste(text) // bracketed when the shell asked for it
 	t.scroll = 0
-	m.termFocus = true
+	m.focusTerm()
 	m.syncTermSize()
 	return "sent to the terminal · press enter there to run it"
 }

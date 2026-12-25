@@ -117,3 +117,36 @@ func TestScopedKeepsWorkspaceStepsToTheirWorkspace(t *testing.T) {
 		t.Fatalf("this workspace's steps must come from its own state: %+v", got)
 	}
 }
+
+// Saving a run's progress keeps the user file's other entries: it used to
+// drop its workspace steps and store this workspace's instead.
+func TestForUserKeepsWhatTheRunDoesNotOwn(t *testing.T) {
+	old := State{Steps: map[string]string{"team": "t0", "you": "t0"}, Skipped: map[string]string{"workspace": "t0", "identity": "t0"}}
+	got := ForUser(old, State{Finished: true, Steps: map[string]string{"you": "t1", "identity": "t1", "project": "t1"}})
+	want := State{Finished: true, Steps: map[string]string{"team": "t0", "you": "t1", "identity": "t1"}, Skipped: map[string]string{"workspace": "t0"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+// Finishing or resetting setup used to erase the identity F-112 keeps here.
+func TestSavingProgressKeepsTheWorkspaceIdentity(t *testing.T) {
+	p := filepath.Join(t.TempDir(), StateFile)
+	ada := &Identity{Name: "Ada", Email: "ada@x.io"}
+	if err := SaveState(p, State{LocalIdentity: ada}); err != nil {
+		t.Fatal(err)
+	}
+	here, _ := LoadState(p)
+	if err := SaveWorkspaceState(p, Scoped(State{Finished: true}, here)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LoadState(p); err != nil || !got.Finished || got.LocalIdentity == nil || *got.LocalIdentity != *ada {
+		t.Fatalf("got %+v %v", got, err)
+	}
+	if err := os.WriteFile(p, []byte("oops"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveWorkspaceState(p, State{}); err == nil {
+		t.Error("a file that cannot be read was overwritten")
+	}
+}

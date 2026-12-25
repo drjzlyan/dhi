@@ -96,9 +96,8 @@ var OpenCode = &CLI{
 	// MCPOK: OPENCODE_CONFIG points at a per-turn config that MERGES
 	// into the user's global config (verified 2026-09-26 on 1.18.25:
 	// `opencode debug config` lists both). So DHI's `dhi` server joins
-	// the run while the user's providers/auth survive — but their own
-	// global MCP servers stay visible too (no strict flag observed);
-	// that containment caveat is carried on the doctor row.
+	// the run while the user's providers/auth survive. Their own MCP
+	// servers are switched off per run (F-200, opencodemcp.go).
 	MCPOK:        true,
 	MCPConfigEnv: "OPENCODE_CONFIG",
 	MCPConfigFile: func(endpoint string) string {
@@ -106,6 +105,9 @@ var OpenCode = &CLI{
 			`{"$schema":"https://opencode.ai/config.json","mcp":{"dhi":{"type":"remote","url":%q,"enabled":true}}}`,
 			endpoint)
 	},
+	ListOwnMCP: opencodeListOwnMCP,
+	OwnMCPOff:  opencodeOwnMCPOff,
+	OwnMCPEnv:  opencodeOwnMCPEnv,
 }
 
 // opencodeItem is the union shape of one run JSONL line.

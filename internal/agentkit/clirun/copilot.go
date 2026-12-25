@@ -94,10 +94,9 @@ var Copilot = &CLI{
 		if in.Model != "" {
 			args = append(args, "--model", in.Model)
 		}
+		// DHI's endpoint is the only MCP server a run gets (F-201).
+		args = append(args, copilotOwnMCPArgs(in.OwnMCPOff, in.MCPURL)...)
 		if in.MCPURL != "" {
-			// Containment: drop copilot's built-in GitHub MCP server so
-			// the agent's only non-native surface is DHI's endpoint.
-			args = append(args, "--disable-builtin-mcps")
 			args = append(args, copilotMCPArgs(in.MCPURL)...)
 		}
 		return args
@@ -119,6 +118,8 @@ var Copilot = &CLI{
 	// DHI's tools missing — and nothing is left in the worktree now.
 	MCPOK:         true,
 	MCPConfigArgs: func(_, endpoint string) []string { return copilotMCPArgs(endpoint) },
+	ListOwnMCP:    copilotListOwnMCP,
+	OwnMCPOff:     copilotOwnMCPOff,
 }
 
 // copilotItem is the union shape of one JSONL envelope line.

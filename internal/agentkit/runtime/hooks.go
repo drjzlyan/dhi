@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"sync"
@@ -99,6 +100,25 @@ func (r *Runtime) hookRunner(e *entry, trigger bus.Message, set scopes.Set, log 
 			}
 		},
 	}
+}
+
+// fireStartHooks runs the hooks at a run's start and returns what they add
+// to the system block. blocked means one refused the message, which the
+// thread was told.
+func (r *Runtime) fireStartHooks(ctx context.Context, hk *hooks.Runner, e *entry, trigger bus.Message, prompt string) (hookCtx string, blocked bool) {
+	start := hk.Fire(ctx, hooks.Input{Event: hooks.SessionStart, Source: "startup"})
+	sub := hk.Fire(ctx, hooks.Input{Event: hooks.UserPromptSubmit, Prompt: prompt})
+	if sub.Blocked {
+		why := ""
+		for _, rec := range sub.Records {
+			if rec.Kind == hooks.Denied {
+				why = rec.Detail
+			}
+		}
+		r.humanNote(trigger, e.m.ID, "Not started: the plugin hook "+sub.By+" blocked this message: "+why)
+		return "", true
+	}
+	return joinHookCtx(start.Context, sub.Context), false
 }
 
 // nativeHooksFile writes the per-run settings file for a CLI that takes

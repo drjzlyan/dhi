@@ -26,7 +26,7 @@ func TestCopilotBuildArgs(t *testing.T) {
 		"--no-ask-user",
 		"--output-format=json",
 		"--allow-all-tools",
-		"--model", "gpt-5",
+		"--model", "gpt-5", "--disable-builtin-mcps",
 	}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("argv = %v, want %v", got, want)
@@ -114,9 +114,6 @@ func TestCopilotLiveVerified(t *testing.T) {
 	}
 	// M32 live: the project .mcp.json stopped loading; the endpoint
 	// rides inline for the session and nothing lands in the worktree.
-	if Copilot.MCPProjectFile != "" {
-		t.Fatalf("copilot must not write a project MCP file: %q", Copilot.MCPProjectFile)
-	}
 	args := strings.Join(Copilot.BuildArgs(RunInput{Prompt: "p", MCPURL: "http://127.0.0.1:5/mcp"}), " ")
 	if !strings.Contains(args, `--additional-mcp-config {"mcpServers":{"dhi":{"type":"http","url":"http://127.0.0.1:5/mcp"`) {
 		t.Fatalf("argv lacks the inline MCP config: %s", args)

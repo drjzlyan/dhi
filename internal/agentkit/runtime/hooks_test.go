@@ -299,3 +299,74 @@ func TestServedToolCallsAreHookedAtDHIsBoundary(t *testing.T) {
 		t.Errorf("hook log = %s", j)
 	}
 }
+
+// F-203: /plan, /review and /ask run the user's plugin hooks too, at the
+// run's edges, for claude's own tools and at DHI's tool boundary.
+func TestReadOnlyTurnsRunPluginHooks(t *testing.T) {
+	plug := t.TempDir()
+	h := hookHarness(t, guardPlugin(plug,
+		hooks.Hook{Event: hooks.PreToolUse, Matcher: "Read", Command: "exit 0", Timeout: 5 * time.Second},
+		hooks.Hook{Event: hooks.UserPromptSubmit, Command: "echo HOUSE-RULE", Timeout: 5 * time.Second},
+		hooks.Hook{Event: hooks.Stop, Command: "cat > '" + plug + "/stopped'", Timeout: 5 * time.Second},
+	))
+	if err := h.rt.ReadOnlyTurn(context.Background(), "scout", dmTrigger(t, h, "/ask x"), "ask", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(h.dumpDir, "settings.json")); !strings.Contains(string(b), "PreToolUse") {
+		t.Errorf("claude's own tools are not hooked: %s", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(h.dumpDir, "system.txt")); !strings.Contains(string(b), "HOUSE-RULE") {
+		t.Errorf("the hook's context is missing from the system block: %s", b)
+	}
+	if _, err := os.Stat(filepath.Join(plug, "stopped")); err != nil {
+		t.Errorf("Stop did not run: %v", err)
+	}
+	path, _ := os.ReadFile(filepath.Join(h.dumpDir, "settings.path"))
+	if _, err := os.Stat(string(path)); !os.IsNotExist(err) {
+		t.Errorf("the settings file stayed: %v", err)
+	}
+}
+
+func TestBlockedReadOnlyTurnNeverStartsTheCLI(t *testing.T) {
+	h := hookHarness(t, guardPlugin(t.TempDir(),
+		hooks.Hook{Event: hooks.UserPromptSubmit, Command: "echo no secrets >&2; exit 2", Timeout: 5 * time.Second}))
+	if err := h.rt.ReadOnlyTurn(context.Background(), "scout", dmTrigger(t, h, "/ask x"), "ask", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(h.dumpDir, "ran")); err == nil {
+		t.Fatal("the CLI started")
+	}
+	for _, m := range h.bus.History("dm:scout", 0) {
+		if strings.Contains(m.Text, "Not started: the plugin hook") && strings.Contains(m.Text, "no secrets") {
+			return
+		}
+	}
+	t.Fatalf("the thread does not say why: %v", h.bus.History("dm:scout", 0))
+}
+
+// The gap F-196 named: a plugin's block on a tool DHI serves holds in a
+// read-only turn. The stub calls the turn's own endpoint, as a CLI does.
+func TestReadOnlyTurnHooksBlockServedTools(t *testing.T) {
+	const stub = `#!/bin/sh
+prev=""
+for a in "$@"; do [ "$prev" = --mcp-config ] && cfg="$a"; prev="$a"; done
+url=$(sed 's/.*"url":"\([^"]*\)".*/\1/' "$cfg")
+/usr/bin/curl -s -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read","arguments":{"path":"api/main.go"}}}' "$url" > "$DUMPDIR/call.json"
+printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"result":"done","total_cost_usd":0,"usage":{"input_tokens":1,"output_tokens":1}}'
+`
+	if _, err := os.Stat("/usr/bin/curl"); err != nil {
+		t.Skip("no curl")
+	}
+	h := hookHarness(t, guardPlugin(t.TempDir(),
+		hooks.Hook{Event: hooks.PreToolUse, Matcher: "Read", Command: `echo "off limits" >&2; exit 2`, Timeout: 5 * time.Second}))
+	if err := os.WriteFile(filepath.Join(h.binDir, "claude"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.rt.ReadOnlyTurn(context.Background(), "scout", dmTrigger(t, h, "/ask x"), "ask", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(h.dumpDir, "call.json")); !strings.Contains(string(b), "blocked by plugin hook guardian") {
+		t.Fatalf("the served call was not blocked: %s", b)
+	}
+}
