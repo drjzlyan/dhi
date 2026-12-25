@@ -95,6 +95,7 @@ func (s *teamStep) Enter() tea.Cmd {
 		slugs = append(slugs, describe)
 		s.draft = &draftView{env: s.env, open: s.env.DescribeTeam,
 			in: kit.NewInput("", "a billing API in Go with a React dashboard; tests matter, I ship weekly")}
+		s.draft.in.SetValue(s.briefWords())
 		s.draft.installed = func() bool { return len(s.engines) > 0 }
 		s.draft.detecting = func() bool { return s.detecting }
 		s.draft.engine = func() string {
@@ -135,6 +136,19 @@ func (s *teamStep) Enter() tea.Cmd {
 	}
 	gen, detect := s.gen, s.env.DetectCLIs
 	return func() tea.Msg { return teamCLIsMsg{gen: gen, versions: detect()} }
+}
+
+// briefWords is what the project step already asked: what this is and
+// what comes next. The description starts from it (F-209).
+func (s *teamStep) briefWords() string {
+	if s.env.LoadBrief == nil {
+		return ""
+	}
+	b, ok := s.env.LoadBrief()
+	if !ok {
+		return ""
+	}
+	return strings.Join(strings.Fields(b.Summary+" "+b.Goals), " ")
 }
 
 // engineField is the engine toggle over the CLIs found so far, keeping an
@@ -284,6 +298,9 @@ func (s *teamStep) Apply() error {
 			return err
 		}
 		s.env.Changed = true
+		if s.env.Suggested = nil; !s.draft.noTools {
+			s.env.Suggested = s.draft.draft.Integrations
+		}
 		for _, r := range res {
 			s.env.Applied = append(s.env.Applied,
 				fmt.Sprintf("team %s created: %s", r.Team, strings.Join(r.Created, ", ")))

@@ -8,8 +8,10 @@ import (
 
 	"charm.land/bubbletea/v2"
 
+	"github.com/drjzlyan/dhi/internal/agentkit/brief"
 	"github.com/drjzlyan/dhi/internal/agentkit/starter"
 	"github.com/drjzlyan/dhi/internal/agentkit/teamgen"
+	"github.com/drjzlyan/dhi/internal/setup"
 )
 
 type draftFixture struct {
@@ -179,5 +181,99 @@ func TestDescribeReviewFoldsOnAShortTerminal(t *testing.T) {
 	got := strings.Join(s.View(70, 0), "\n")
 	if !strings.Contains(got, "Plans the billing API.") || strings.Contains(got, "Owns invoices.") || !strings.Contains(got, "Bo") {
 		t.Errorf("folded review:\n%s", got)
+	}
+}
+
+// withTools makes the draft propose Slack and Atlassian (F-209).
+func withTools(t *testing.T) (*draftFixture, *intFixture) {
+	f, i := newDraftFixture(t), newIntFixture(t)
+	f.env.IntegrationRows, f.env.SetupIntegration = i.env.IntegrationRows, i.env.SetupIntegration
+	draft := f.env.DraftTeam
+	f.env.DraftTeam = func(ctx context.Context, e string, r teamgen.Request) (teamgen.Draft, error) {
+		d, err := draft(ctx, e, r)
+		d.Integrations = []teamgen.Integration{{Plugin: "slack", Name: "Slack", Why: "you post updates there"}, {Plugin: "atlassian", Name: "Atlassian"}}
+		return d, err
+	}
+	return f, i
+}
+
+func TestTheDraftsToolsAreOfferedNext(t *testing.T) {
+	f, i := withTools(t)
+	m := f.toDescribe(t)
+	key(m, "paste:a billing API, we use Slack and Jira", "enter")
+	if v := plain(m); !strings.Contains(v, "Tools they could work in") || !strings.Contains(v, "you post updates there") {
+		t.Fatalf("review does not show the tools:\n%s", v)
+	}
+	key(m, "enter")
+	v := plain(m)
+	if m.cur().ID() != "integrations" || len(i.calls) != 0 {
+		t.Fatalf("on %s after hiring, installed %v", m.cur().ID(), i.calls)
+	}
+	if !strings.Contains(v, "suggested") || strings.Index(v, "Slack ") > strings.Index(v, "Zoom ") {
+		t.Errorf("the suggested ones are not first:\n%s", v)
+	}
+	key(m, "a")
+	if strings.Join(i.calls, ",") != "slack,atlassian" || i.who != whoRecommended {
+		t.Errorf("installed %v for %q", i.calls, i.who)
+	}
+	key(m, "a")
+	if len(i.calls) != 2 {
+		t.Errorf("a second press installed again: %v", i.calls)
+	}
+}
+
+func TestOneFailedToolDoesNotStopTheRest(t *testing.T) {
+	f, i := withTools(t)
+	setup := f.env.SetupIntegration
+	f.env.SetupIntegration = func(ctx context.Context, plugin, who string) (string, error) {
+		if plugin == "slack" {
+			return "", errors.New("could not reach github.com")
+		}
+		return setup(ctx, plugin, who)
+	}
+	m := f.toDescribe(t)
+	key(m, "paste:x", "enter", "enter", "a")
+	if v := plain(m); !i.added["atlassian"] || !strings.Contains(v, "could not add Slack") || !strings.Contains(v, "Atlassian added") {
+		t.Errorf("added %v:\n%s", i.added, v)
+	}
+}
+
+func TestToolsCanBeTakenOut(t *testing.T) {
+	f, _ := withTools(t)
+	m := f.toDescribe(t)
+	key(m, "paste:x", "enter", "t")
+	if strings.Contains(plain(m), "Tools they could work in") {
+		t.Error("t did not take the tools out")
+	}
+	if key(m, "enter"); len(f.env.Suggested) != 0 {
+		t.Errorf("still suggested: %v", f.env.Suggested)
+	}
+}
+
+// "Describe a team" runs only the team step; the tools still get their turn.
+func TestASingleTeamStepLeadsToItsTools(t *testing.T) {
+	f, i := withTools(t)
+	f.env.DescribeTeam = true
+	m := Single(f.env, "v", setup.State{}, "team", nil)
+	if c := m.cur().Enter(); c != nil {
+		m.cur().Update(c())
+	}
+	key(m, "paste:x", "enter", "enter")
+	if m.cur().ID() != "integrations" || m.finished || m.relaunch {
+		t.Fatalf("on %s", m.cur().ID())
+	}
+	if key(m, "a", "enter"); len(i.calls) != 2 || !m.relaunch {
+		t.Errorf("installed %v, relaunch %v", i.calls, m.relaunch)
+	}
+}
+
+func TestTheDescriptionStartsFromTheBrief(t *testing.T) {
+	f := newDraftFixture(t)
+	f.env.LoadBrief = func() (brief.Brief, bool) {
+		return brief.Brief{Summary: "A billing API.", Goals: "Launch\nin March."}, true
+	}
+	m := f.toDescribe(t)
+	if key(m, "enter"); len(f.reqs) != 1 || f.reqs[0].Description != "A billing API. Launch in March." {
+		t.Errorf("requests = %+v", f.reqs)
 	}
 }

@@ -128,3 +128,31 @@ func TestPromptFencesTheRepoAndCarriesTheRevision(t *testing.T) {
 		t.Errorf("%d closing fences, want 2: repo text broke out", n)
 	}
 }
+
+func TestIntegrationsComeFromTheListOnly(t *testing.T) {
+	_, lib := testLib(t)
+	known := []Choice{{Plugin: "linear", Name: "Linear", Description: "Issues."}, {Plugin: "slack", Name: "Slack", Installed: true}}
+	d, err := Parse(`{"members":[{"name":"Bo","role":"tester"}],"integrations":[
+	 {"plugin":"Linear","why":"plan\u001b[31m work"},{"plugin":"linear"},{"plugin":"slack"},{"plugin":"evil-mcp","why":"x"}]}`, lib, Options{Integrations: known})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Integrations) != 1 || d.Integrations[0].Name != "Linear" || strings.Contains(d.Integrations[0].Why, "\x1b") {
+		t.Errorf("integrations = %+v", d.Integrations)
+	}
+	if len(d.Notes) != 1 || !strings.Contains(d.Notes[0], "evil-mcp") {
+		t.Errorf("notes = %q", d.Notes)
+	}
+	// An edit cleans the draft again, and dropping someone copies it.
+	again, err := Clean(d, lib, Options{Integrations: known})
+	if err != nil || len(again.Integrations) != 1 || len(again.Drop(0).Integrations) != 1 {
+		t.Errorf("lost on edit: %+v, %v", again.Integrations, err)
+	}
+	p := Prompt(Request{Description: "x", Integrations: known, Prev: &d, Change: "y"}, lib)
+	if !strings.Contains(p, "- linear: Linear. Issues.") || strings.Contains(p, "- slack:") || strings.Count(p, `"plugin":"linear"`) != 1 {
+		t.Errorf("prompt:\n%s", p)
+	}
+	if strings.Contains(Prompt(Request{Description: "x"}, lib), `"integrations"`) {
+		t.Error("asks for integrations with none to offer")
+	}
+}
