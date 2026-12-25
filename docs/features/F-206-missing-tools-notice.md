@@ -19,12 +19,13 @@ Status: done (session 76) · runtime, clirun · builds on F-011, F-028, F-205
 
 | CLI | Asks before its first model request | Checked |
 |---|---|---|
-| claude, codex, copilot | yes, 2 of 2 runs each | macOS, fake model, throwaway home |
-| opencode | yes, fresh (macOS, Linux) and resumed (Linux) | fake model |
+| claude 2.1.355, codex 0.167.0, copilot 1.0.88 | yes, fresh and resumed | macOS, fake model, throwaway home |
+| opencode 1.19.0 | yes, fresh (macOS, Linux) and resumed (Linux) | fake model |
 | cursor-agent, antigravity | not known: needs a real account | no note for these |
 
 ## Acceptance
 - [x] Never asked: one note. Asked, or failed: none (`TestRunWithoutDHIsToolsIsNamed`)
+- [x] Once per turn (`TestMissedToolsIsSaidOncePerTurn`)
 - [x] Counted per run on one endpoint; a handshake alone does not count (`TestMissedToolsCountsEachRun`)
 - [x] `/plan` names the missing tools (`TestReadOnlyTurnPlanWithoutPlanUpdateSaysSo`)
 - [x] Live on macOS, real DHI and opencode 1.19.0 with a fake model: 27 tools and no alert; with DHI's config hidden

@@ -145,7 +145,7 @@ var Codex = &CLI{
 	// endpoint inline; live-verified 2026-09-26 on 0.147.0 (a real
 	// tool call through the loopback server).
 	MCPOK: true,
-	// Seen live 2026-12-25: 2 runs on a plain prompt, fake model.
+	// Seen live 2026-12-25 on 0.167.0: fresh and resumed, fake model.
 	ListsToolsAtStart: true,
 	MCPConfigArgs:     CodexMCPArgs,
 	ListOwnMCP:        codexListOwnMCP,

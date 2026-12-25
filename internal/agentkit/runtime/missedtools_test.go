@@ -45,6 +45,17 @@ func TestRunWithoutDHIsToolsIsNamed(t *testing.T) {
 	}
 }
 
+// A turn with two rounds, neither with DHI's tools, says it once.
+func TestMissedToolsIsSaidOncePerTurn(t *testing.T) {
+	h, fr, _, trig := loopHarness(t, "--- FAIL: TestSplit", "")
+	if err := h.rt.Turn(context.Background(), "scout", trig); err != nil {
+		t.Fatal(err)
+	}
+	if got := notes(h, "#general"); len(fr.calls) != 2 || got != 1 {
+		t.Fatalf("%d rounds, %d alerts, want 2 and 1", len(fr.calls), got)
+	}
+}
+
 // The count is per run: a first run that had the tools must not hide a
 // second one on the same endpoint that did not.
 func TestMissedToolsCountsEachRun(t *testing.T) {

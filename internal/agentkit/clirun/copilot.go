@@ -117,7 +117,7 @@ var Copilot = &CLI{
 	// adapter used to write was no longer loaded — the agent reported
 	// DHI's tools missing — and nothing is left in the worktree now.
 	MCPOK: true,
-	// Seen live 2026-12-25: 2 runs on a plain prompt, fake model.
+	// Seen live 2026-12-25 on 1.0.88: fresh and resumed, fake model.
 	ListsToolsAtStart: true,
 	MCPConfigArgs:     func(_, endpoint string) []string { return copilotMCPArgs(endpoint) },
 	ListOwnMCP:        copilotListOwnMCP,

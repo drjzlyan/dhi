@@ -94,7 +94,7 @@ var Claude = &CLI{
 	// MCPOK: --mcp-config with an http-type server is a documented
 	// Claude Code feature; live-verify checklist in the F-028 smoke.
 	MCPOK: true,
-	// Seen live 2026-12-25: 2 runs on a plain prompt, fake model.
+	// Seen live 2026-12-25 on 2.1.355: fresh and resumed, fake model.
 	ListsToolsAtStart: true,
 	MCPConfigFile:     claudeMCPConfigFile,
 	MCPConfigArgs:     claudeMCPArgs,
