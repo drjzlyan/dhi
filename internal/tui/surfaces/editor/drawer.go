@@ -43,14 +43,33 @@ func (m *Model) ToggleDrawer() {
 	case !m.drawerOpen:
 		m.drawerOpen = true
 		m.ensureTermTabs()
-		m.termFocus = true
+		m.focusTerm()
 		m.syncTermSize()
 	case m.termFocus:
-		m.termFocus = false
+		m.blurTerm()
 	default:
 		m.drawerOpen = false
 		m.termFocus = false
 	}
+}
+
+// focusTerm opens the drawer and gives it the keyboard. The chat lets go
+// of it and gets it back in blurTerm: with both holding it, keys went to
+// the terminal while the status row said chat (F-204).
+func (m *Model) focusTerm() {
+	if m.chat != nil && m.chat.focus {
+		m.chat.focus, m.chatAfterTerm = false, true
+	}
+	m.drawerOpen, m.termFocus = true, true
+}
+
+// blurTerm hands the keyboard back to where it was.
+func (m *Model) blurTerm() {
+	m.termFocus = false
+	if m.chatAfterTerm && m.chat != nil && m.chat.open {
+		m.chat.focus = true
+	}
+	m.chatAfterTerm = false
 }
 
 // ensureTermTabs lazily creates one cwd-pinned tab per member repo.
@@ -202,7 +221,7 @@ func (m *Model) ingestTermChunk(id int, chunk []byte) {
 	if t.screen.AltScreen() != wasAlt {
 		m.syncTermSize() // a full-screen program started or ended
 		if t.screen.AltScreen() {
-			m.termFocus = true // it needs the keyboard
+			m.focusTerm() // it needs the keyboard
 		}
 	}
 }
@@ -218,6 +237,9 @@ func (m *Model) termExited(id int) {
 		t.screen.Feed([]byte("\r\n\x1b[2m[process exited" + exitNote(code) + "]\x1b[0m"))
 		t.screen.Close()
 		if t.tool != "" {
+			if code == 0 && idx == m.activeTerm && m.termFocus {
+				m.blurTerm() // nothing left to do there; a failure keeps it
+			}
 			m.toolInstallDone(t.tool, code)
 		}
 		if t.task != nil {
@@ -227,6 +249,14 @@ func (m *Model) termExited(id int) {
 			m.rebaseStepDone(t.dir)
 		}
 	}
+}
+
+// exitGlyph marks an exited tab by its outcome.
+func (t *termTab) exitGlyph() string {
+	if t.sess != nil && t.sess.ExitCode() == 0 {
+		return theme.GlyphCheck
+	}
+	return theme.GlyphCross
 }
 
 func exitNote(code int) string {
@@ -309,7 +339,7 @@ func (m *Model) termBodyOf(t *termTab, cols, rows int, focused bool) []string {
 
 // termStrip renders the drawer's tabs as pills (F-064): the active tab
 // in the surface accent with a live dot, the rest quiet, exited tabs
-// marked ✗. A single tab still shows its name so the drawer says where
+// marked ✗, or ✓ when its command succeeded. A single tab still shows its name so the drawer says where
 // the shell is.
 func termStrip(m *Model) string {
 	if len(m.terms) == 0 {
@@ -323,11 +353,11 @@ func termStrip(m *Model) string {
 		}
 		switch {
 		case i == m.activeTerm && t.exited:
-			out += kit.Pill(theme.GlyphCross+" "+label, theme.Current.TextDim)
+			out += kit.Pill(t.exitGlyph()+" "+label, theme.Current.TextDim)
 		case i == m.activeTerm:
 			out += kit.Pill(theme.GlyphDot+" "+label, theme.SurfaceAccent())
 		case t.exited:
-			out += theme.TextMuted().Render(" " + theme.GlyphCross + " " + label + " ")
+			out += theme.TextMuted().Render(" " + t.exitGlyph() + " " + label + " ")
 		default:
 			out += theme.Hint().Render(" " + label + " ")
 		}
@@ -352,7 +382,8 @@ func (m *Model) closeTerm(i int) {
 		m.activeTerm = max(len(m.terms)-1, 0)
 	}
 	if len(m.terms) == 0 {
-		m.drawerOpen, m.termFocus = false, false
+		m.drawerOpen = false
+		m.blurTerm()
 	}
 }
 
@@ -375,5 +406,5 @@ func (m *Model) restartTerm(i int) {
 	copy(m.cancelTerms[i+1:], m.cancelTerms[i:last])
 	m.terms[i], m.cancelTerms[i] = t, c
 	m.activeTerm = i
-	m.drawerOpen, m.termFocus = true, true
+	m.focusTerm()
 }

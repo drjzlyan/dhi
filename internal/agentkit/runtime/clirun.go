@@ -342,8 +342,11 @@ func (r *Runtime) cliTurn(ctx context.Context, e *entry, trigger bus.Message, tl
 		if !fail.Retryable() || attempt >= e.m.Retries ||
 			fail == clirun.FailOverflow && level == maxCompaction {
 			msg := humanFailure(fail, e.cli)
-			if run.StopReason != "" {
+			switch {
+			case run.StopReason != "":
 				msg = guardAlert(run)
+			case strings.Contains(run.Error, clirun.NoStatePhrase):
+				msg = "I couldn't finish: " + run.Error + "." // it names the fix
 			}
 			r.alert(trigger, e.m.ID, msg)
 			return fmt.Errorf("%w (%w)", lastErr, errAlerted)
@@ -1577,7 +1580,7 @@ func missingState(c *clirun.CLI, sb sandbox.Sandbox) string {
 	}
 	for _, root := range c.StateRoot() {
 		if _, err := os.Stat(root); err != nil {
-			return fmt.Sprintf("%s has no state folder yet (%s): run `%s` once in a terminal to sign in, then ask again", c.Name, root, c.Name)
+			return fmt.Sprintf("%s has "+clirun.NoStatePhrase+" (%s): run `%s` once in a terminal to sign in, then ask again", c.Name, root, c.Name)
 		}
 	}
 	return ""

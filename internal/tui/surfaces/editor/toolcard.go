@@ -125,7 +125,7 @@ func (m *Model) toolCardView(base string) string {
 // environment only when the PATH it has misses it) and says what happened.
 func (m *Model) runToolInstall(p ToolPlan) {
 	dir := m.installDir()
-	m.drawerOpen, m.termFocus = true, true
+	m.focusTerm()
 	ctx, cancel := context.WithCancel(context.Background())
 	sess, err := term.Start(ctx, term.Options{Dir: dir, Label: "install " + p.Tool, Env: m.env(), Command: p.Argv})
 	t := &termTab{sess: sess, dir: dir, screen: vt.New(m.editorPrefs().Scrollback), tool: p.Tool}
@@ -151,7 +151,7 @@ func (m *Model) runInTab(label, dir string, argv []string) {
 // runInTabEnv is runInTab with extra environment variables (F-165: the editor
 // shim). It returns the tab so the caller can mark it.
 func (m *Model) runInTabEnv(label, dir string, argv, extra []string) *termTab {
-	m.drawerOpen, m.termFocus = true, true
+	m.focusTerm()
 	ctx, cancel := context.WithCancel(context.Background())
 	sess, err := term.Start(ctx, term.Options{Dir: dir, Label: label, Env: withEnv(m.env(), extra), Command: argv})
 	t := &termTab{sess: sess, dir: dir, screen: vt.New(m.editorPrefs().Scrollback)}

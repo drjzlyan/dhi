@@ -232,7 +232,7 @@ func (m *Model) applyEditRequest(req *editshim.Request) {
 	m.open(&node{kind: nodeFile, path: req.Path, name: filepath.Base(req.Path)})
 	if t := m.bufTabFor(req.Path); t != nil {
 		t.edit = &editJob{req: *req}
-		m.termFocus = false
+		m.termFocus, m.chatAfterTerm = false, false // the message buffer takes the keyboard
 		hint := "commit message — :wq saves and goes on · :cq aborts"
 		if filepath.Base(req.Path) == "git-rebase-todo" {
 			hint = "rebase todo: pick reword edit squash fixup drop — reorder lines · :wq starts · :cq aborts"
