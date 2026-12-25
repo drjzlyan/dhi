@@ -175,6 +175,7 @@ func (r *Runtime) cliTurn(ctx context.Context, e *entry, trigger bus.Message, tl
 	freshFallback := false
 	spawnModel := ep.Model // F-130: the conversation's override; a failover drops it (another vendor's names)
 	ranToolsYet := false   // F-180: a tool ran this turn, so no failover may replay it
+	toldMissed := false    // F-206: one note per turn
 	for attempt := 0; ; attempt++ {
 		// F-066: budgets bind between spawns (a CLI runs to completion).
 		if msg, ok := r.budgetCheck(e.m.ID, task.Slug, tune.Budgets); !ok {
@@ -194,6 +195,10 @@ func (r *Runtime) cliTurn(ctx context.Context, e *entry, trigger bus.Message, tl
 		})
 		r.recordRun(trigger, run)
 		r.recordSpend(run, task.Slug)
+		if serve.missed(e, run) && rl.get() == "" && !toldMissed {
+			toldMissed = true
+			r.alert(trigger, e.m.ID, missedToolsText(e.cli.Name)+missedToolsNext)
+		}
 		ranToolsYet = ranToolsYet || ranTools(events)
 		r.calibrate(trigger, e, ep, run, resume == "", runeLen(prompt+brief)+runeLen(system))
 		tl.runs = append(tl.runs, run.ID)
@@ -902,7 +907,42 @@ type serveSession struct {
 	endpoint   string // the loopback URL the adapter must reach
 	geminiDir  string // per-turn --gemini_dir mirror ("" for other adapters)
 	webDenied  bool   // geminiDir carries the web-deny hook (F-123)
+	asked      *atomic.Int64
 	stop       func()
+}
+
+// missed reports that the run which just ended did its work without DHI's
+// tools: the CLI never asked for them. It starts the count for the next run
+// on this endpoint. A failed run has its own error (F-206).
+func (s *serveSession) missed(e *entry, run tasks.Run) bool {
+	if s == nil {
+		return false
+	}
+	return s.asked.Swap(0) == 0 && run.Status == tasks.RunOK && e.cli.ListsToolsAtStart
+}
+
+// The chat hides plain notices, so this one is an alert with a next step.
+const missedToolsNext = ". Check what it did before you rely on it, or ask again."
+
+func missedToolsText(cli string) string {
+	return cli + " did not load DHI's tools in this run, so the agent worked without them"
+}
+
+// askedHandler counts what a CLI asks of the endpoint. It is the outermost
+// handler: DHI reads the list itself while it builds the inner ones.
+type askedHandler struct {
+	mcp.Handler
+	asked *atomic.Int64
+}
+
+func (h askedHandler) Tools() []mcp.ToolInfo {
+	h.asked.Add(1)
+	return h.Handler.Tools()
+}
+
+func (h askedHandler) CallTool(ctx context.Context, name string, args json.RawMessage) (string, bool, error) {
+	h.asked.Add(1)
+	return h.Handler.CallTool(ctx, name, args)
 }
 
 // serveTools starts the loopback IDE-tools endpoint for agents whose
@@ -990,19 +1030,20 @@ func (r *Runtime) serveToolsFor(e *entry, trigger bus.Message, tt turnTools) *se
 	// F-179: plugin hooks around every served call, outside the redaction
 	// so a hook never sees a granted secret.
 	handler = hooks.Wrap(handler, tt.hooks)
-	endpoint, stop, err := mcp.ServeLoopback(handler)
+	asked := &atomic.Int64{}
+	endpoint, stop, err := mcp.ServeLoopback(askedHandler{Handler: handler, asked: asked})
 	if err != nil {
 		// Named degrade, never silent: the turn proceeds without served
 		// tools and the thread sees why (F-011).
 		closeBridge()
-		r.notice(trigger, e.m.ID, "IDE tools unavailable this turn: "+err.Error())
+		r.alert(trigger, e.m.ID, "DHI's tools are unavailable this turn: "+err.Error())
 		return nil
 	}
 	stopAll := func() {
 		closeBridge()
 		stop()
 	}
-	sess := &serveSession{endpoint: endpoint, stop: stopAll}
+	sess := &serveSession{endpoint: endpoint, asked: asked, stop: stopAll}
 	// Dir-delivered adapters (antigravity) need a per-turn config
 	// directory on argv; the adapter builds a mirror of its real global
 	// dir so OAuth/state survive (ADR-0012 §4 read pass-through).
@@ -1012,7 +1053,7 @@ func (r *Runtime) serveToolsFor(e *entry, trigger bus.Message, tt turnTools) *se
 		dir, cleanup, derr := e.cli.MCPGeminiDir(base, e.cli.MCPConfigFile(endpoint), deny)
 		if derr != nil {
 			stopAll()
-			r.notice(trigger, e.m.ID, "IDE tools unavailable this turn: "+derr.Error())
+			r.alert(trigger, e.m.ID, "DHI's tools are unavailable this turn: "+derr.Error())
 			return nil
 		}
 		sess.configPath = dir
@@ -1030,13 +1071,14 @@ func (r *Runtime) serveToolsFor(e *entry, trigger bus.Message, tt turnTools) *se
 		tmp, err := os.CreateTemp("", "dhi-mcp-*.json")
 		if err != nil {
 			stopAll()
-			r.notice(trigger, e.m.ID, "IDE tools unavailable this turn: "+err.Error())
+			r.alert(trigger, e.m.ID, "DHI's tools are unavailable this turn: "+err.Error())
 			return nil
 		}
 		if _, err := tmp.WriteString(e.cli.MCPConfigFile(endpoint)); err != nil {
 			_ = tmp.Close()
 			_ = os.Remove(tmp.Name())
 			stopAll()
+			r.alert(trigger, e.m.ID, "DHI's tools are unavailable this turn: "+err.Error())
 			return nil
 		}
 		_ = tmp.Close()

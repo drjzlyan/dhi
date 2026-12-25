@@ -54,6 +54,10 @@ func TestReadOnlyTurnPlanWithoutPlanUpdateSaysSo(t *testing.T) {
 	if len(h.approvals.List()) != 0 {
 		t.Fatal("no plan, no approval card")
 	}
+	// F-206: this fake never loads DHI's tools, so the agent is not to blame.
+	if m := hasPrefix(h.bus.History("dm:scout", 0), "I produced no plan: claude did not load DHI's tools"); m == nil {
+		t.Fatalf("the reason must be the missing tools: %v", h.bus.History("dm:scout", 0))
+	}
 }
 
 func TestReadOnlyTurnRefusesACLIWithoutAReadOnlyMode(t *testing.T) {

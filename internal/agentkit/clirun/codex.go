@@ -144,11 +144,13 @@ var Codex = &CLI{
 	// MCPOK: `-c mcp_servers.dhi.url=...` registers the loopback
 	// endpoint inline; live-verified 2026-09-26 on 0.147.0 (a real
 	// tool call through the loopback server).
-	MCPOK:         true,
-	MCPConfigArgs: CodexMCPArgs,
-	ListOwnMCP:    codexListOwnMCP,
-	OwnMCPOff:     codexOwnMCPOff,
-	ListOwnMCPEnv: NoNetworkEnv,
+	MCPOK: true,
+	// Seen live 2026-12-25 on 0.167.0: fresh and resumed, fake model.
+	ListsToolsAtStart: true,
+	MCPConfigArgs:     CodexMCPArgs,
+	ListOwnMCP:        codexListOwnMCP,
+	OwnMCPOff:         codexOwnMCPOff,
+	ListOwnMCPEnv:     NoNetworkEnv,
 }
 
 // CodexMCPArgs builds the inline `-c` override registering DHI's

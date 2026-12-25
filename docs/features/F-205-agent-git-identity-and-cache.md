@@ -25,10 +25,9 @@ Status: done (session 76) · gitcore, runtime, clirun, cmd · builds on F-029, F
 
 ## Not covered
 - Commit signing: keys and signing settings are not in the sandbox, so these commits are unsigned.
-- When a CLI starts without reaching DHI's endpoint, DHI does not notice, and the agent works without its tools. DHI owns
-  the endpoint and could say so in the thread (open).
 - opencode's plugin install has a lock of its own. A run stopped during the first install can still delay the next one.
-- The opencode fix was measured on Linux with opencode 1.19.0 and a fake model, not on macOS.
+- On macOS the opencode fix was measured with opencode alone and a planted lock (62.4 s and no tools before, 2.7 s
+  and the tools after). A full DHI run on macOS had all its tools; a move into a worktree was not run there.
 
 ## Acceptance
 - [x] Global, `includeIf` and repo identities, read back by git; no secrets (`TestWriteSandboxConfig`)

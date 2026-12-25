@@ -93,9 +93,11 @@ var Claude = &CLI{
 	ResumeOK: true,
 	// MCPOK: --mcp-config with an http-type server is a documented
 	// Claude Code feature; live-verify checklist in the F-028 smoke.
-	MCPOK:         true,
-	MCPConfigFile: claudeMCPConfigFile,
-	MCPConfigArgs: claudeMCPArgs,
+	MCPOK: true,
+	// Seen live 2026-12-25 on 2.1.355: fresh and resumed, fake model.
+	ListsToolsAtStart: true,
+	MCPConfigFile:     claudeMCPConfigFile,
+	MCPConfigArgs:     claudeMCPArgs,
 	// HooksArgs: `--settings <file>` loads a settings file for this run on
 	// top of the user's own (documented Claude Code flag); its `hooks` key
 	// is the vendor hook format plugins already ship (F-179, ADR-0047). The

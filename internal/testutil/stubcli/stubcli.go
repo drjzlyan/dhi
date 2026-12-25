@@ -15,6 +15,18 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/clirun"
 )
 
+// ListTools makes a fake claude ask DHI's endpoint for its tools, as the
+// real one does at every start. A shell snippet for a stub's script.
+const ListTools = `prev=""
+for a in "$@"; do
+  if [ "$prev" = --mcp-config ] && [ -f "$a" ]; then
+    url=$(sed -n 's/.*"url":"\([^"]*\)".*/\1/p' "$a")
+    /usr/bin/curl -s -o /dev/null -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' "$url"
+  fi
+  prev=$a
+done
+`
+
 // Claude writes a fixture `claude` companion into a fresh temp bin dir
 // and returns a CLIEnv (PATH = bin dir + standard system
 // dirs, so the script's own helpers resolve) and a registry resolving
@@ -53,7 +65,7 @@ func FixedReply(t *testing.T, reply string) (binDir, cliEnv string, reg *clirun.
 	// Single-quote the raw JSON so backticks/fences in replies survive
 	// the shell; only "'" needs the escape dance inside single quotes.
 	shQuoted := "'" + strings.ReplaceAll(string(result), "'", `'\''`) + "'"
-	script := "#!/bin/sh\n" +
+	script := "#!/bin/sh\n" + ListTools +
 		"printf '%s\\n' '{\"type\":\"system\",\"subtype\":\"init\"}'\n" +
 		fmt.Sprintf("printf '%%s\\n' %s\n", shQuoted) +
 		"exit 0\n"
