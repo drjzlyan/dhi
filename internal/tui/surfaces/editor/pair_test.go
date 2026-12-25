@@ -270,3 +270,33 @@ func TestReviewPerHunk(t *testing.T) {
 		t.Fatalf("note = %q", m.pairNote)
 	}
 }
+
+// F-208: the office's Pair button. With a file open it pairs at once,
+// without one it asks for the file first.
+func TestVisitPairs(t *testing.T) {
+	h, _ := pairChatEditor(t)
+	if h.m.Visit(""); h.m.pairAgent != "" {
+		t.Fatal("paired with nobody")
+	}
+	if !h.m.Visit("scout") || h.m.pairAgent != "scout" {
+		t.Fatalf("pairAgent = %q", h.m.pairAgent)
+	}
+	posts := len(humanPosts(h, "dm:scout"))
+	if h.m.Visit("scout"); len(humanPosts(h, "dm:scout")) != posts {
+		t.Error("a second visit asked again")
+	}
+}
+
+func TestVisitAsksForAFileFirst(t *testing.T) {
+	h, _ := pairChatEditor(t)
+	h.m.bufs, h.m.activeTab, h.m.bufFocus = nil, 0, false
+	if !h.m.Visit("scout") || h.m.mode != modeFind || h.m.pairAgent != "" {
+		t.Fatalf("mode %v, pairAgent %q", h.m.mode, h.m.pairAgent)
+	}
+	if v := ansi.Strip(h.m.View()); !strings.Contains(v, "to pair on with scout") {
+		t.Errorf("does not say why it asks:\n%s", v)
+	}
+	if h.m.HandleKey("enter"); h.m.pairAgent != "scout" {
+		t.Errorf("picking a file did not start pairing: %q", h.m.pairAgent)
+	}
+}

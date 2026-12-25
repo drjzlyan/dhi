@@ -11,6 +11,7 @@ package ideator
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -356,6 +357,29 @@ func (m *Model) SelectProposal(id int) bool {
 		}
 	}
 	return false
+}
+
+// Visit opens the sessions; with an agent it opens the session they are in,
+// or a new one with them invited (F-208).
+func (m *Model) Visit(agent string) bool {
+	if m.ws == nil || m.store == nil || m.form.kind != fNone {
+		return false
+	}
+	m.sec = secSessions
+	if agent == "" {
+		return true
+	}
+	for i, r := range m.sessionRows() {
+		if r.sess != nil && slices.Contains(r.sess.Agents, agent) {
+			m.cursors[secSessions] = i
+			m.open(r.sess.ID)
+			m.sec = secTranscript
+			return true
+		}
+	}
+	m.sessionsKey("n")
+	m.form.fields[2] = textField("agents ", agent)
+	return true
 }
 
 func (m *Model) HandleKey(key string) bool {

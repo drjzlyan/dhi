@@ -58,7 +58,7 @@ func crewSurface(t *testing.T) (*Model, *fakeCrew) {
 		{At: crewNow.Add(-26 * time.Hour), Agent: "atlas", CostUSD: 9},
 	}, crewNow)
 	m.live.spendAt = crewNow
-	m.sec = secCrew
+	m.sec, m.office.list = secCrew, true // these are the list's tests; see officeview_test.go
 	return m, f
 }
 

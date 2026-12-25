@@ -3,35 +3,81 @@
 package ansi
 
 import (
-	"regexp"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/mattn/go-runewidth"
 )
 
-var re = regexp.MustCompile(`\x1b\[[0-9;:?]*[a-zA-Z]|\x1b\][^\x07]*\x07|\x1b[()][0-9A-B]`)
+// seqLen is the length of the escape sequence s starts with, 0 for none:
+// CSI, an OSC closed by BEL, or a character set choice. Every frame runs
+// over thousands of these, so it is a scanner and not a pattern (F-208).
+func seqLen(s string) int {
+	if len(s) < 3 || s[0] != 0x1b {
+		return 0
+	}
+	switch s[1] {
+	case '[':
+		for i := 2; i < len(s); i++ {
+			switch c := s[i]; {
+			case c >= '0' && c <= '9', c == ';', c == ':', c == '?':
+			case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z':
+				return i + 1
+			default:
+				return 0
+			}
+		}
+	case ']':
+		if i := strings.IndexByte(s, 0x07); i > 0 {
+			return i + 1
+		}
+	case '(', ')':
+		if c := s[2]; c >= '0' && c <= '9' || c == 'A' || c == 'B' {
+			return 3
+		}
+	}
+	return 0
+}
 
 // Strip removes ANSI escape sequences, returning visible text only.
-func Strip(s string) string { return re.ReplaceAllString(s, "") }
+func Strip(s string) string {
+	i := strings.IndexByte(s, 0x1b)
+	if i < 0 {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for i >= 0 {
+		b.WriteString(s[:i])
+		n := seqLen(s[i:])
+		if n == 0 {
+			b.WriteByte(s[i])
+			n = 1
+		}
+		s = s[i+n:]
+		i = strings.IndexByte(s, 0x1b)
+	}
+	b.WriteString(s)
+	return b.String()
+}
 
 // Width returns the visible display width of s in cells, skipping
 // escape sequences (raw or ANSI-stripped input both measure the same).
 // This is the one width truth for rendering (ADR-0015).
 func Width(s string) int {
-	n := 0
+	cells := 0
 	for i := 0; i < len(s); {
 		if s[i] == 0x1b {
-			if loc := re.FindStringIndex(s[i:]); loc != nil && loc[0] == 0 {
-				i += loc[1]
+			if n := seqLen(s[i:]); n > 0 {
+				i += n
 				continue
 			}
 		}
 		r, sz := utf8.DecodeRuneInString(s[i:])
-		n += runewidth.RuneWidth(r)
+		cells += runewidth.RuneWidth(r)
 		i += sz
 	}
-	return n
+	return cells
 }
 
 // sgrBg reports how an SGR sequence ("\x1b[...m") leaves the background:
@@ -94,13 +140,13 @@ func Fill(s, bg string) string {
 	b.WriteString(bg)
 	for i := 0; i < len(s); {
 		if s[i] == 0x1b {
-			if loc := re.FindStringIndex(s[i:]); loc != nil && loc[0] == 0 {
-				seq := s[i : i+loc[1]]
+			if n := seqLen(s[i:]); n > 0 {
+				seq := s[i : i+n]
 				b.WriteString(seq)
 				if touched, set := sgrBg(seq); touched && !set {
 					b.WriteString(bg)
 				}
-				i += loc[1]
+				i += n
 				continue
 			}
 		}
@@ -124,9 +170,9 @@ func Slice(s string, from, to int) string {
 	width := 0
 	for i := 0; i < len(s) && width < to; {
 		if s[i] == 0x1b {
-			if loc := re.FindStringIndex(s[i:]); loc != nil && loc[0] == 0 {
-				b.WriteString(s[i : i+loc[1]])
-				i += loc[1]
+			if n := seqLen(s[i:]); n > 0 {
+				b.WriteString(s[i : i+n])
+				i += n
 				continue
 			}
 		}
@@ -157,9 +203,9 @@ func Blank(s string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); {
 		if s[i] == 0x1b {
-			if loc := re.FindStringIndex(s[i:]); loc != nil && loc[0] == 0 {
-				b.WriteString(s[i : i+loc[1]])
-				i += loc[1]
+			if n := seqLen(s[i:]); n > 0 {
+				b.WriteString(s[i : i+n])
+				i += n
 				continue
 			}
 		}
@@ -189,13 +235,13 @@ func Cells(s string) []Cell {
 	bg, rev := false, false
 	for i := 0; i < len(s); {
 		if s[i] == 0x1b {
-			if loc := re.FindStringIndex(s[i:]); loc != nil && loc[0] == 0 {
-				seq := s[i : i+loc[1]]
+			if n := seqLen(s[i:]); n > 0 {
+				seq := s[i : i+n]
 				if touched, set := sgrBg(seq); touched {
 					bg = set
 				}
 				rev = sgrReverse(seq, rev)
-				i += loc[1]
+				i += n
 				continue
 			}
 		}
@@ -245,9 +291,9 @@ func Clip(s string, n int) string {
 	width := 0
 	for i := 0; i < len(s); {
 		if s[i] == 0x1b {
-			if loc := re.FindStringIndex(s[i:]); loc != nil && loc[0] == 0 {
-				b.WriteString(s[i : i+loc[1]])
-				i += loc[1]
+			if n := seqLen(s[i:]); n > 0 {
+				b.WriteString(s[i : i+n])
+				i += n
 				continue
 			}
 		}

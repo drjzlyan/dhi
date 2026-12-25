@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/drjzlyan/dhi/internal/linediff"
+	"github.com/drjzlyan/dhi/internal/tutorial"
 	"os"
 	"strings"
 
@@ -334,6 +335,32 @@ func (m *Model) pairCommand(cmd string) (string, bool) {
 		return m.askPair(strings.TrimSpace(strings.TrimPrefix(cmd, "ask"))), true
 	}
 	return "", false
+}
+
+// Visit pairs with an agent (F-208: the office's Pair button). Pairing is
+// about a file, so without one open it asks for the file first.
+func (m *Model) Visit(agent string) bool {
+	if m.ws == nil || m.chat == nil || m.chat.rt == nil || agent == "" {
+		return false
+	}
+	if m.active() != nil {
+		m.pairWith(agent)
+		return true
+	}
+	m.openFind()
+	m.pairNext = agent
+	return true
+}
+
+func (m *Model) pairWith(agent string) {
+	e := m.active()
+	if e == nil || m.pairAgent == agent { // the file did not open, or they already pair
+		return
+	}
+	e.SetMessage(m.startPair([]string{agent}))
+	if m.pairAgent != "" {
+		m.act(tutorial.EvEditorPair)
+	}
 }
 
 func (m *Model) startPair(args []string) string {

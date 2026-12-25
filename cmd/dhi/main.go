@@ -503,7 +503,7 @@ func runTUI() (relaunch bool) {
 		},
 		OpenCrew: func() {
 			if appRef != nil {
-				appRef.ShowCrew()
+				appRef.ShowResults()
 			}
 		},
 	}))
@@ -631,6 +631,7 @@ func runTUI() (relaunch bool) {
 				}
 				return appRef.SelectProposal(id)
 			},
+			Visit: func(view, agent string) bool { return appRef != nil && appRef.Visit(view, agent) },
 		}),
 		ideator.New(version.Version, ws, ideator.Deps{
 			Store: sessionStore,

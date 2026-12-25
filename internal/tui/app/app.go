@@ -1025,6 +1025,34 @@ func (a *App) ShowCrew() bool {
 	return false
 }
 
+// ShowResults opens the crew on finished work (F-194).
+func (a *App) ShowResults() bool {
+	for i, s := range a.surfaces {
+		if c, ok := s.(interface{ ShowResults() bool }); ok && c.ShowResults() {
+			a.selectSurface(i)
+			return true
+		}
+	}
+	return false
+}
+
+// Visit opens a view on an agent, or on its own when agent is "" (F-208:
+// the doors of the office); false when that view cannot take a visitor.
+func (a *App) Visit(view, agent string) bool {
+	for i, s := range a.surfaces {
+		if s.Meta().ID != view {
+			continue
+		}
+		v, ok := s.(interface{ Visit(agent string) bool })
+		if !ok || !v.Visit(agent) {
+			return false
+		}
+		a.selectSurface(i)
+		return true
+	}
+	return false
+}
+
 // ShowSuggestions switches to Settings → SKILLS on what this project
 // could use (F-191); false when no surface has that.
 func (a *App) ShowSuggestions() bool {

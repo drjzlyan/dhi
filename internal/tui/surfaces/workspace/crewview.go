@@ -173,12 +173,25 @@ func (m *Model) ShowCrew() bool {
 		return false
 	}
 	m.trace, m.replay, m.sec, m.live.sel = nil, nil, secCrew, ""
+	m.office.results = false
+	return true
+}
+
+// ShowResults opens CREW on what got done (F-194: the start page's line),
+// in the list, which shows it in full. Your choice of view stays.
+func (m *Model) ShowResults() bool {
+	if !m.ShowCrew() {
+		return false
+	}
+	m.office.results = true
 	return true
 }
 
 // TakeCmd implements surfaces.CmdSource: whatever key, click or view
 // switch brought CREW on screen, its refresh starts here.
-func (m *Model) TakeCmd() tea.Cmd {
+func (m *Model) TakeCmd() tea.Cmd { return tea.Batch(m.crewStart(), m.officeStart()) }
+
+func (m *Model) crewStart() tea.Cmd {
 	if m.sec != secCrew || m.live.ticking || m.ws == nil {
 		return nil
 	}
@@ -203,7 +216,7 @@ func (m *Model) onCrewTick(msg crewTickMsg) tea.Cmd {
 		return nil
 	}
 	if m.sec != secCrew || m.now().Sub(m.live.seen) > 3*crewTick {
-		m.live.ticking = false
+		m.live.ticking, m.office.results = false, false
 		return nil
 	}
 	m.live.frame++
@@ -244,6 +257,15 @@ func foldSpend(es []budget.Entry, now time.Time) crewSpendMsg {
 // ---- keys ----
 
 func (m *Model) crewKey(key string) bool {
+	if key == "w" {
+		m.officeToggle()
+		return true
+	}
+	if m.officeOn() {
+		if m.officeOnly(); m.officeKey(key) {
+			return true
+		}
+	}
 	rows := m.crewList()
 	c := m.crewCursor(rows)
 	if m.live.sel == "" && m.live.drawn != "" {
@@ -324,6 +346,9 @@ func (m *Model) openCrewChat(r crewRow) {
 }
 
 func (m *Model) crewHints() []string {
+	if m.officeOn() {
+		return m.officeHints()
+	}
 	rows := m.crewList()
 	if len(rows) == 0 {
 		return nil
@@ -336,7 +361,7 @@ func (m *Model) crewHints() []string {
 	if r.ask != nil {
 		out = append(out, "y yes", "n no", "o once", "a always here")
 	}
-	out = append(out, "enter conversation")
+	out = append(out, "enter conversation", "w office")
 	if r.turn.Task != "" {
 		out = append(out, "r trace")
 	}

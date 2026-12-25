@@ -65,6 +65,15 @@ func (m *Model) ShowSuggestions() bool {
 	return true
 }
 
+// Visit opens what the crew has learned (F-208: the office's bookshelf).
+func (m *Model) Visit(string) bool {
+	if m.d.WS == nil {
+		return false
+	}
+	m.openSection(secBrain)
+	return true
+}
+
 // loadSuggestions works the list out again; fetch also refreshes the
 // catalog over the network.
 func (m *Model) loadSuggestions(fetch bool) {

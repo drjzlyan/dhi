@@ -371,6 +371,9 @@ func (m *Model) act(event string) {
 	}
 }
 
+// Visit opens the Reviewer as you left it (F-208).
+func (m *Model) Visit(string) bool { return m.ws != nil }
+
 func (m *Model) openReview() (review.Review, bool) {
 	if m.openID == "" {
 		return review.Review{}, false

@@ -165,7 +165,7 @@ func writeCrewSeen(path string, at time.Time) {
 // markCrewSeen records that the results on screen were seen. They keep
 // their mark until CREW is opened again.
 func (m *Model) markCrewSeen() tea.Cmd {
-	if m.live.since.IsZero() {
+	if m.live.since.IsZero() || m.officeOn() { // the office only counts them
 		return nil
 	}
 	newest := m.live.seenTo

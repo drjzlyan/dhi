@@ -78,8 +78,10 @@ func (s sectionID) label() string {
 
 // Model is the Workspace landing surface.
 type Model struct {
-	crew    crew.Problem       // why the roster's agents cannot start (F-185)
-	live    crewView           // CREW section (F-189)
+	crew    crew.Problem // why the roster's agents cannot start (F-185)
+	live    crewView     // CREW section (F-189)
+	office  officeView   // CREW drawn as a place (F-208)
+	visit   func(view, agent string) bool
 	hits    kit.HitMap         // click zones recorded by the last View (F-055)
 	emit    func(event string) // tutorial action events (F-051); nil = not wired
 	version string
@@ -241,6 +243,9 @@ type Deps struct {
 	// OpenIdeator jumps the Ideator surface to a proposal (F-033 inbox
 	// jump). Returns false when unknown/unavailable.
 	OpenIdeator func(proposalID int) bool
+	// Visit opens another view from the office (F-208), with an agent when
+	// one is meant: "ideator", "reviewer", "settings" or "editor" (pair).
+	Visit func(view, agent string) bool
 	// Episodes is the agents' working state (F-066/F-067): the board's
 	// card pane shows the assignee's plan, DHI's verify verdict and the
 	// episode's spend. nil = no episode block.
@@ -285,6 +290,7 @@ func New(version string, ws *workspace.Workspace, d Deps) *Model {
 		m.rt = d.Runtime
 		m.crew = d.CrewProblem
 		m.live.watch = d.Crew
+		m.visit = d.Visit
 		m.now = time.Now
 		m.approvals = d.Approvals
 		m.secrets = d.Secrets
@@ -601,6 +607,11 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return m.listen()
 	case autopilotTickMsg:
 		return m.onAutopilotTick()
+	case tea.ColorProfileMsg:
+		m.onColorProfile(msg.Profile)
+		return nil
+	case officeTickMsg:
+		return m.onOfficeTick(msg)
 	case crewTickMsg:
 		return m.onCrewTick(msg)
 	case crewSeenMsg:
@@ -1242,11 +1253,14 @@ func (m *Model) taskRows() []tasks.Task {
 
 // boardMatches reports whether a card matches the free-text board filter
 // (F-035): a case-insensitive substring over title, slug, assignee, epic
-// and labels.
+// and labels; "@name" is that assignee only.
 func boardMatches(tk tasks.Task, query string) bool {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" {
 		return true
+	}
+	if who, ok := strings.CutPrefix(q, "@"); ok { // exactly this assignee (F-208)
+		return strings.ToLower(tk.Assignee) == who
 	}
 	hay := strings.ToLower(strings.Join(append([]string{
 		tk.Title, tk.Slug, tk.Assignee, tk.Epic,
