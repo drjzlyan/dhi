@@ -346,3 +346,27 @@ func TestInstallFromChatGivesTheKeyboardBack(t *testing.T) {
 		}
 	}
 }
+
+// The palette's skill entry works from a focused terminal too.
+func TestSkillFromPaletteTakesTheKeyboardFromTheTerminal(t *testing.T) {
+	m := newChatEditor(t, "ok").m
+	feed(m, "ctrl+t")
+	m.fillSkill("deploy")
+	if m.termFocus || !m.chat.focus || m.chat.input.Value != "/deploy " {
+		t.Fatalf("term=%v chat=%v input=%q", m.termFocus, m.chat.focus, m.chat.input.Value)
+	}
+}
+
+// A full-screen program starting in a hidden terminal takes nothing.
+func TestAltScreenInAClosedDrawerLeavesTheChatAlone(t *testing.T) {
+	m := newChatEditor(t, "ok").m
+	feed(m, "ctrl+t", "ctrl+t", "ctrl+t") // open, blur, close
+	m.FocusChat()
+	if m.drawerOpen || len(m.terms) == 0 {
+		t.Fatal("setup: want a closed drawer with a tab")
+	}
+	m.Update(teaMsg{kind: termMsgOut, tab: m.terms[0].id, chunk: []byte("\x1b[?1049h")})
+	if m.drawerOpen || m.termFocus || !m.chat.focus {
+		t.Fatalf("drawer=%v term=%v chat=%v", m.drawerOpen, m.termFocus, m.chat.focus)
+	}
+}

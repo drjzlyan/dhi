@@ -220,7 +220,7 @@ func (m *Model) ingestTermChunk(id int, chunk []byte) {
 	t.screen.Feed(chunk)
 	if t.screen.AltScreen() != wasAlt {
 		m.syncTermSize() // a full-screen program started or ended
-		if t.screen.AltScreen() {
+		if t.screen.AltScreen() && m.drawerOpen {
 			m.focusTerm() // it needs the keyboard
 		}
 	}

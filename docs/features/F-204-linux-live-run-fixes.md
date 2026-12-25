@@ -22,10 +22,10 @@ None of them is specific to Linux.
 
 ## Not covered
 - Under bubblewrap an agent's own `git commit` has no author identity: ~/.gitconfig is not in the sandbox. DHI's
-  `git_commit` tool works.
+  `git_commit` tool is the intended way; it was not run live on Linux here.
 
 ## Acceptance
 - [x] One owner of the keyboard (`TestTerminalAndChatNeverBothHoldTheKeyboard`)
 - [x] Install returns it, ✓ and ✗ (`TestInstallFromChatGivesTheKeyboardBack`)
-- [x] Read-only modes in the sidebar (`TestChatModeCommandsAreReadOnly`)
+- [x] Read-only modes in the sidebar (`TestChatModeCommandsAreReadOnly`, `TestChatAskAnswersInTheSidebar`)
 - [x] The fix is named (`TestNeverRunCLIEndsWithTheFix`)

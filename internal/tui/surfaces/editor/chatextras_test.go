@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
+	"github.com/drjzlyan/dhi/internal/agentkit/tools"
+	"github.com/drjzlyan/dhi/internal/sandbox"
 )
 
 func writeChatSkill(t *testing.T, h *chatHarness, slug, front string) {
@@ -92,7 +94,7 @@ func TestChatModeCommandsAreReadOnly(t *testing.T) {
 	}
 	h.m.chat.SelectChannel("#general")
 	for in, want := range map[string]string{
-		"/ask why": "direct message", "/plan x": "direct message", "/review x": "direct message",
+		"/ask why": "needs a DM", "/plan x": "needs a DM", "/review x": "needs a DM",
 		"/model opus": "Workspace chat", "/fork": "Workspace chat", "/new": "Workspace chat", "/compact": "Workspace chat",
 	} {
 		if note := send(in); !strings.Contains(note, want) || h.m.chat.input.Value != in {
@@ -116,5 +118,57 @@ func TestChatModeCommandsAreReadOnly(t *testing.T) {
 	}
 	if h.rt.ActiveCount() != 0 {
 		t.Fatal("a normal turn started as well")
+	}
+}
+
+// The request is expanded like any message: @selection reaches the agent.
+func TestChatModeCommandsExpandMentions(t *testing.T) {
+	h := newChatEditor(t, "ok")
+	got := make(chan string, 1)
+	h.m.chat.readOnly = func(_ context.Context, _ string, _ bus.Message, _, req string) error {
+		got <- req
+		return nil
+	}
+	h.m.chat.expand = func(s string, _ []string) (string, []string) {
+		return strings.ReplaceAll(s, "@selection", "CODE"), nil
+	}
+	h.openFocused()
+	h.m.chat.SelectChannel("dm:scout")
+	h.m.chat.input.SetValue("/ask why does @selection fail")
+	h.m.HandleKey("enter")
+	if r := <-got; r != "why does CODE fail" {
+		t.Fatalf("request = %q", r)
+	}
+}
+
+// End to end: the runtime's own read-only turn answers in the sidebar.
+func TestChatAskAnswersInTheSidebar(t *testing.T) {
+	h := newChatEditor(t, "because of the lock")
+	h.openFocused()
+	h.m.chat.SelectChannel("dm:scout")
+	h.m.chat.input.SetValue("/ask why")
+	h.m.HandleKey("enter")
+	waitFor(t, h.m, func() bool { return strings.Contains(plainView(h.m), "because of the lock") }, "the answer")
+	for _, m := range h.m.chat.bus.All("dm:scout") {
+		if m.Kind == bus.KindAlert {
+			t.Fatalf("alert: %s", m.Text)
+		}
+	}
+}
+
+// The card /plan promises can be answered here with /yes.
+func TestChatAnswersAPlanCard(t *testing.T) {
+	h := newChatEditor(t, "ok")
+	h.openFocused()
+	h.m.chat.SelectChannel("dm:scout")
+	done := make(chan error, 1)
+	go func() { // as the runtime's gatePlan asks
+		done <- h.apprs.AskScope(context.Background(), "scout", tools.AccessPlan+"scout", sandbox.OpRead, "add a flag", "approve")
+	}()
+	waitFor(t, h.m, func() bool { return h.m.chat.pendingAsk() != nil }, "the card")
+	h.m.chat.input.SetValue("/yes")
+	h.m.HandleKey("enter")
+	if err := <-done; err != nil {
+		t.Fatalf("/yes did not approve: %v", err)
 	}
 }

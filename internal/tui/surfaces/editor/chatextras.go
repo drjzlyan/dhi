@@ -91,7 +91,7 @@ func (c *chatModel) modeCommand(mode, request string) {
 	ch := c.channelName()
 	switch {
 	case !bus.IsDM(ch):
-		c.note = "/" + mode + " needs a direct message: ] switches"
+		c.note = "/" + mode + " needs a DM: ctrl+u, then ]"
 		return
 	case request == "":
 		c.note = "/" + mode + " needs text: /" + mode + " <what you want>"
@@ -99,6 +99,9 @@ func (c *chatModel) modeCommand(mode, request string) {
 	case c.readOnly == nil:
 		c.note = "/" + mode + " needs the crew running"
 		return
+	}
+	if c.expand != nil { // @file, @selection, @problems, as in a normal message
+		request, _ = c.expand(request, c.agents)
 	}
 	posted, err := c.bus.Post(bus.Message{Channel: ch, Author: bus.Human, Text: "/" + mode + " " + request})
 	if err != nil {
@@ -131,7 +134,9 @@ func (c *chatModel) export(format string) {
 }
 
 // fillSkill puts "/<name> " in the composer and focuses it (palette).
-func (c *chatModel) fillSkill(name string) {
-	c.Focus()
-	c.input.SetValue("/" + name + " ")
+func (m *Model) fillSkill(name string) {
+	if !m.FocusChat() {
+		return
+	}
+	m.chat.input.SetValue("/" + name + " ")
 }
