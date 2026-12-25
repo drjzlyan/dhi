@@ -85,6 +85,28 @@ func TestOfficeShowsTheSelectedAgent(t *testing.T) {
 	}
 }
 
+// F-212: an agent at rest shows what it did here, whoever has the card now.
+func TestOfficeCardShowsTheRecord(t *testing.T) {
+	m, _, _ := officeSurface(t)
+	st, err := tasks.Open(m.ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.taskStore = st
+	if err := m.taskStore.Create("record-me", "Record me", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	now := m.now()
+	if err := m.taskStore.RecordRun("record-me", tasks.Run{ID: "run-9", Agent: "atlas", Runtime: "cli:claude", Started: now, Finished: now, Status: tasks.RunOK}); err != nil {
+		t.Fatal(err)
+	}
+	m.office.at = time.Time{} // the walls are read once a second
+	m.HandleKey("left")
+	if v := ansi.Strip(m.View()); !strings.Contains(v, "1 card worked on, 0 done") {
+		t.Errorf("no record:\n%s", v)
+	}
+}
+
 func TestOfficeDoorsByKey(t *testing.T) {
 	m, _, doors := officeSurface(t)
 	for _, k := range []string{"i", "p", "v", "m"} {

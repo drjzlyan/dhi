@@ -29,10 +29,14 @@ func TestVoiceFollowsTheProfile(t *testing.T) {
 	}
 }
 
-func TestPersonaFollowsDetail(t *testing.T) {
-	for detail, want := range map[string]string{"": "", "normal": "", "brief": "terse", "detailed": "meticulous"} {
-		if got := (Profile{Detail: detail}).Persona(); got != want {
-			t.Errorf("%q → %q, want %q", detail, got, want)
+func TestHumourRule(t *testing.T) {
+	r := Profile{Name: "Ada"}.HumourRule("dry understatement.")
+	for _, want := range []string{"reply to Ada", "dry understatement. The answer", "No humour at all in code", "commit messages", "something failed"} {
+		if !strings.Contains(r, want) {
+			t.Errorf("rule lacks %q:\n%s", want, r)
 		}
+	}
+	if (Profile{Humour: "off"}).HumourRule("dry") != "" || (Profile{}).HumourRule(" ") != "" {
+		t.Error("off, or a card without humour, must add nothing")
 	}
 }

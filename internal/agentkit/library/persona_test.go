@@ -14,7 +14,7 @@ func TestBuiltinPersonasLoadAndRender(t *testing.T) {
 	if len(s.Warnings()) != 0 {
 		t.Fatalf("builtin warnings: %v", s.Warnings())
 	}
-	want := []string{"friendly", "mentor", "meticulous", "pragmatic", "terse"}
+	want := []string{"candid", "curious", "dry", "friendly", "mentor", "meticulous", "playful", "pragmatic", "terse"}
 	var got []string
 	for _, e := range s.Personas() {
 		got = append(got, e.Slug)
@@ -28,6 +28,9 @@ func TestBuiltinPersonasLoadAndRender(t *testing.T) {
 	for _, slug := range want {
 		p, _ := s.Persona(slug)
 		out := p.Render()
+		if p.Humour == "" || p.Sample == "" || !strings.Contains(out, p.Sample) || strings.Contains(out, p.Humour) {
+			t.Errorf("%s: needs humour and a sample, and only the sample belongs in the voice:\n%s", slug, out)
+		}
 		if !strings.HasPrefix(out, "Voice: ") || !strings.Contains(out, "\n- ") {
 			t.Errorf("%s renders badly:\n%s", slug, out)
 		}
@@ -51,6 +54,7 @@ func TestParsePersonaIsStrict(t *testing.T) {
 		"no desc":       "schema = 1\ntone = \"t\"\n",
 		"bad schema":    "schema = 2\ndescription = \"d\"\n",
 		"bad verbosity": "schema = 1\ndescription = \"d\"\nverbosity = \"loud\"\n",
+		"two lines":     "schema = 1\ndescription = \"d\"\nhumour = \"a\\nb\"\n",
 		"too many":      "schema = 1\ndescription = \"d\"\ntraits = [\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\"]\n",
 	}
 	for name, doc := range bad {

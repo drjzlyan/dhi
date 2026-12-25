@@ -12,8 +12,9 @@ import (
 func TestEverySlotRoleResolvesInTheBuiltinLibrary(t *testing.T) {
 	lib := library.Open(nil)
 	for _, s := range Slots {
-		for n := 0; n < 3; n++ {
-			e := Employee{ID: "x", Name: "X", Role: s.Role, Persona: PersonaFor(s.Role, n), Skills: roleSkills[s.Role]}
+		voices := Voices{}
+		for n := 0; n < 10; n++ {
+			e := Employee{ID: "x", Name: "X", Role: s.Role, Persona: voices.For(s.Role), Skills: roleSkills[s.Role]}
 			if _, err := build(lib, e); err != nil {
 				t.Errorf("%s #%d: %v", s.Role, n, err)
 			}
@@ -117,11 +118,34 @@ func TestComposeRefusesBadCounts(t *testing.T) {
 	}
 }
 
-func TestComposePersonaOverride(t *testing.T) {
-	tpls, _ := Compose(Counts{"lead": 1, "tester": 1}, Options{Persona: "terse"})
+// F-212: no voice twice while one is free, counting who is already here.
+func TestATeamSoundsLikeDifferentPeople(t *testing.T) {
+	tpls, err := Compose(Counts{"lead": 1, "fullstack": 1, "frontend": 1, "backend": 1, "tester": 1, "product-manager": 1, "designer": 1, "devops": 1},
+		Options{Voices: []string{"mentor", ""}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{"mentor": "already here"}
 	for _, e := range tpls[0].Employees {
-		if e.Persona != "terse" {
-			t.Errorf("%s persona %q", e.ID, e.Persona)
+		if by := seen[e.Persona]; by != "" {
+			t.Errorf("%s (%s) has the voice of %s: %s", e.ID, e.Role, by, e.Persona)
+		}
+		seen[e.Persona] = e.ID
+	}
+	if tpls[0].Employees[0].Persona != "candid" {
+		t.Errorf("the lead got %q", tpls[0].Employees[0].Persona)
+	}
+	lib := library.Open(nil)
+	if len(allPersonas) != len(lib.Personas()) {
+		t.Errorf("allPersonas has %d of %d built-in voices", len(allPersonas), len(lib.Personas()))
+	}
+	for _, tpl := range Templates() {
+		seen := map[string]bool{}
+		for _, e := range tpl.Employees {
+			if seen[e.Persona] {
+				t.Errorf("template %s uses %s twice", tpl.Slug, e.Persona)
+			}
+			seen[e.Persona] = true
 		}
 	}
 }

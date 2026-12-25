@@ -553,6 +553,7 @@ const (
 	rowOrder
 	rowFormat
 	rowDetail
+	rowHumour
 	// Appearance, editor and terminal.
 	rowTheme
 	rowReducedMotion
@@ -709,6 +710,8 @@ func (m *Model) cycle(dir int) {
 		pr.Reading.Format = cycleString(orStr(pr.Reading.Format, principal.Formats[0]), principal.Formats, dir)
 	case rowDetail:
 		pr.Reading.Detail = cycleString(orStr(pr.Reading.Detail, principal.Details[0]), principal.Details, dir)
+	case rowHumour:
+		pr.Reading.Humour = cycleString(orStr(pr.Reading.Humour, principal.Humours[0]), principal.Humours, dir)
 	case rowTheme:
 		names := settings.ThemeNames()
 		for i, n := range names {
@@ -1797,6 +1800,7 @@ func (m *Model) configView(w, budget int) []string {
 	add(rowOrder, "profile.reading.order", pp.Order)
 	add(rowFormat, "profile.reading.format", pp.Format)
 	add(rowDetail, "profile.reading.detail", pp.Detail)
+	add(rowHumour, "profile.reading.humour", pp.Humour)
 	head("appearance")
 	add(rowTheme, "theme", m.themeValue())
 	add(rowReducedMotion, "reduced_motion", boolValue(m.cfg.ReducedMotion))
@@ -2104,8 +2108,8 @@ var settingLabels = map[string]string{
 	"profile.role": "you are a", "profile.writing.tone": "writing tone", "profile.writing.length": "writing length",
 	"profile.writing.emoji": "emoji in writing", "profile.writing.language": "writing language",
 	"profile.reading.order": "replies start with", "profile.reading.format": "reply format",
-	"profile.reading.detail": "reply detail",
-	"reduced_motion":         "reduce motion", "desktop_notifications": "desktop notifications", "office_first": "open on the office", "editor.tab_width": "tab width", "editor.line_numbers": "line numbers", "editor.wrap": "wrap long lines", "editor.autosave": "autosave", "editor.blame": "inline blame", "editor.semantic_tokens": "semantic colours", "editor.breadcrumbs": "breadcrumbs", "editor.sticky_scroll": "sticky scroll", "editor.inline_completion": "ghost text", "editor.inlay_hints": "inlay hints", "editor.restore_session": "restore session",
+	"profile.reading.detail": "reply detail", "profile.reading.humour": "humour in chat",
+	"reduced_motion": "reduce motion", "desktop_notifications": "desktop notifications", "office_first": "open on the office", "editor.tab_width": "tab width", "editor.line_numbers": "line numbers", "editor.wrap": "wrap long lines", "editor.autosave": "autosave", "editor.blame": "inline blame", "editor.semantic_tokens": "semantic colours", "editor.breadcrumbs": "breadcrumbs", "editor.sticky_scroll": "sticky scroll", "editor.inline_completion": "ghost text", "editor.inlay_hints": "inlay hints", "editor.restore_session": "restore session",
 	"terminal.scrollback": "terminal scrollback", "editor.languages": "editor languages",
 	"scopes.read": "may read files", "scopes.write": "may write files", "scopes.exec": "may run commands",
 	"scopes.network": "may use the network", "scopes.git": "may use git", "scopes.push": "may push",

@@ -69,6 +69,7 @@ func (r *Runtime) ReadOnlyTurn(ctx context.Context, agentID string, trigger bus.
 	r.workStart(agentKey(agentID))
 	defer r.workDone(agentKey(agentID))
 
+	r.remember(agentID, trigger)
 	task, _ := r.boundTask(trigger)
 	tune := r.tuning()
 	if msg, ok := r.budgetCheck(agentID, task.Slug, tune.Budgets); !ok {

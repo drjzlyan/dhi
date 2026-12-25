@@ -216,14 +216,17 @@ func TestTeamsAddByRoleRefusesNothingAndLeadsIntoATeam(t *testing.T) {
 	}
 }
 
-func TestTeamsAddByRoleFollowsHowYouRead(t *testing.T) {
+// F-212: a new hire takes a voice nobody has; how you read shapes every
+// reply already and no longer gives all of them the same one.
+func TestTeamsAddByRoleTakesAFreeVoice(t *testing.T) {
 	m, ws, _, _ := agentSurface(t)
 	m.d.Library = library.Open(ws)
 	m.cfg.Profile.Reading.Detail = "brief"
 	m.sec = secTeams
 	feed(m, "a", "tab", "right", "enter") // one lead
+	feed(m, "a", "tab", "right", "enter") // and another
 	roster, _ := org.LoadRoster(ws)
-	if len(roster) != 1 || roster[0].Persona != "terse" {
-		t.Fatalf("roster %+v", roster[0])
+	if len(roster) != 2 || roster[0].Persona == roster[1].Persona {
+		t.Fatalf("roster %+v", roster)
 	}
 }

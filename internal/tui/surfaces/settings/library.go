@@ -212,6 +212,7 @@ func (m *Model) libCardLines(r libRow) []string {
 			theme.TextDim().Render(p.Description),
 			"",
 			theme.Hint().Render("tone: " + orDash(p.Tone) + " · verbosity: " + orDash(p.Verbosity)),
+			theme.Hint().Render("humour: " + orDash(p.Humour)),
 			"",
 			p.Render(),
 		}
@@ -339,6 +340,8 @@ func (m *Model) openPersonaForm(slug string) {
 		kit.NewToggleField("verbosity", verbosities, vi),
 		kit.NewTextField("traits   ", strings.Join(p.Traits, "; ")),
 		kit.NewTextField("guidance ", p.Guidance),
+		kit.NewTextField("humour   ", p.Humour),
+		kit.NewTextField("sample   ", p.Sample),
 	)
 }
 
@@ -362,6 +365,7 @@ func (m *Model) submitPersona() {
 	err := m.lib.WritePersona(m.d.WS, &library.Persona{
 		Slug: slug, Description: strings.TrimSpace(vals[1]), Tone: strings.TrimSpace(vals[2]),
 		Verbosity: strings.TrimSpace(vals[3]), Traits: traits, Guidance: strings.TrimSpace(vals[5]),
+		Humour: strings.TrimSpace(vals[6]), Sample: strings.TrimSpace(vals[7]),
 	})
 	if err != nil {
 		m.dform.SetError(err.Error())

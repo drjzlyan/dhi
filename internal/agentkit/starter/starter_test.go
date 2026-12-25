@@ -91,7 +91,7 @@ func TestApplyWritesAgentsWithRolePolicyAndTeam(t *testing.T) {
 		byID[a.ID] = a
 	}
 	atlas := byID["atlas"]
-	if atlas.Role != "planner" || atlas.Persona != "mentor" || atlas.Model != manifest.ModelDefault {
+	if atlas.Role != "planner" || atlas.Persona != "candid" || atlas.Model != manifest.ModelDefault {
 		t.Fatalf("atlas = %+v", atlas)
 	}
 	if atlas.Engine != "" {

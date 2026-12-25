@@ -107,6 +107,7 @@ var sectionTags = map[string]string{
 	"trigger":      "request",
 	"history-head": "history",
 	"forge":        "your_tools",
+	"record":       "your_record",
 	"compacted":    "note",
 	"voice":        "who_you_work_for",
 }

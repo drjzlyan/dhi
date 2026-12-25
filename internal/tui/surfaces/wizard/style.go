@@ -64,6 +64,7 @@ func (s *styleStep) Enter() tea.Cmd {
 		toggle("replies", principal.Orders, p.Reading.Order),
 		toggle("as", principal.Formats, p.Reading.Format),
 		toggle("detail", principal.Details, p.Reading.Detail),
+		toggle("humour", principal.Humours, p.Reading.Humour),
 	)
 	return nil
 }
@@ -93,7 +94,7 @@ func (s *styleStep) profile() settings.Profile {
 		Role: v[0],
 		Writing: settings.ProfileWriting{Tone: v[1], Length: v[2], Emoji: v[3] == "yes",
 			Language: strings.TrimSpace(v[4])},
-		Reading: settings.ProfileReading{Order: v[5], Format: v[6], Detail: v[7]},
+		Reading: settings.ProfileReading{Order: v[5], Format: v[6], Detail: v[7], Humour: v[8]},
 	}
 }
 

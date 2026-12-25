@@ -53,7 +53,7 @@ func wireTeamDraft(env *wizard.Env, userCfg string, cliLook func(string) (string
 	}
 	options := func(w *workspace.Workspace, o *agentkitOrg.Org) teamgen.Options {
 		opt := composeOptions(w, o)
-		return teamgen.Options{AgentTaken: opt.AgentTaken, TeamTaken: opt.TeamTaken, Integrations: integrationChoices(w.Root)}
+		return teamgen.Options{AgentTaken: opt.AgentTaken, TeamTaken: opt.TeamTaken, Voices: opt.Voices, Integrations: integrationChoices(w.Root)}
 	}
 	env.Library = func() *library.Store {
 		w, err := workspace.Load(env.Root)

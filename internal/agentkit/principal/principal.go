@@ -16,6 +16,7 @@ var (
 	Orders   = []string{"summary-first", "steps-first"}
 	Formats  = []string{"prose", "bullets"}
 	Details  = []string{"normal", "brief", "detailed"}
+	Humours  = []string{"light", "off"} // F-212: jokes in chat
 	Roles    = []string{"developer", "tech lead", "founder", "engineering manager", "product manager", "student"}
 	Language = "English"
 )
@@ -37,6 +38,7 @@ type Profile struct {
 	Order  string
 	Format string
 	Detail string
+	Humour string
 }
 
 func or(v, def string) string {
@@ -55,6 +57,7 @@ func (p Profile) Normalized() Profile {
 	p.Order = or(p.Order, Orders[0])
 	p.Format = or(p.Format, Formats[0])
 	p.Detail = or(p.Detail, Details[0])
+	p.Humour = or(p.Humour, Humours[0])
 	return p
 }
 
@@ -94,7 +97,7 @@ func (p Profile) Voice() string {
 	}
 	switch p.Detail {
 	case "brief":
-		b.WriteString(", kept to a few lines.\n")
+		b.WriteString(", kept to a few lines, whatever your own style.\n")
 	case "detailed":
 		b.WriteString(", with the reasoning and trade-offs spelled out.\n")
 	default:
@@ -123,14 +126,15 @@ func emojiPhrase(on bool) string {
 	return "no emoji"
 }
 
-// Persona is the library persona that suits how the principal reads, for
-// employees created after onboarding ("" = keep the per-role choice).
-func (p Profile) Persona() string {
-	switch p.Normalized().Detail {
-	case "brief":
-		return "terse"
-	case "detailed":
-		return "meticulous"
+// HumourRule is the rule for being funny (F-212): how is the agent's own
+// manner, from its persona card. "" when the user wants none. The limits
+// live here, so no card can leave them out.
+func (p Profile) HumourRule(how string) string {
+	if p.Normalized().Humour == "off" || strings.TrimSpace(how) == "" {
+		return ""
 	}
-	return ""
+	return "You are good company. In a reply to " + p.Who() + " you may add one light line when it fits, in your own manner: " + strings.TrimSuffix(strings.TrimSpace(how), ".") + ". " +
+		"The answer always comes first and stays complete without it. Most replies need no joke; never repeat one, and never joke about people.\n" +
+		"No humour at all in code, comments, commit messages, PRs, task cards, reviews or requests for access, " +
+		"nor when something failed, was lost, or " + p.Who() + " sounds stressed or in a hurry."
 }

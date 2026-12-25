@@ -228,8 +228,14 @@ func (r *Runtime) collectEpisodes(agentID string) {
 		if !ok || time.Since(ep.Updated) < episodeTTL {
 			continue
 		}
-		if t, live := r.cfg.Tasks.Get(slug); live && t.Status != tasks.Done {
+		t, live := r.cfg.Tasks.Get(slug)
+		if live && t.Status != tasks.Done {
 			continue
+		}
+		if ep.Turns > 0 {
+			if err := r.keepEpisode(agentID, t.Title, ep); err != nil {
+				continue // F-213: nothing is forgotten without a line of it kept
+			}
 		}
 		_ = r.cfg.Episodes.Delete(agentID, ep.Key)
 	}

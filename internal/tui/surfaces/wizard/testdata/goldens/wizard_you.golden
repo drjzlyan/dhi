@@ -21,6 +21,7 @@
           │ replies   ▎‹summary-first›                                                   │
           │ as        ▎‹prose›                                                           │
           │ detail    ▎‹normal›                                                          │
+          │ humour    ▎‹light›                                                           │
           │                                                                              │
           │ Writing: commits, PR descriptions and comments written for you.              │
           │ Replies: how employees answer you in chat.                                   │

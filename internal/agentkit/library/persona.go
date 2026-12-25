@@ -19,6 +19,7 @@ const (
 	VerbosityThorough  = "thorough"
 	maxPersonaTraits   = 8
 	maxPersonaGuidance = 2000
+	maxPersonaLine     = 240 // humour and sample, one line each
 )
 
 // Persona is a communication style: how an employee speaks, independent
@@ -31,6 +32,12 @@ type Persona struct {
 	Verbosity   string   // terse | balanced | thorough
 	Traits      []string // short behavioural statements
 	Guidance    string   // free text appended verbatim
+	// Humour is how this one is funny (F-212). When a turn may use it is
+	// the runtime's rule, not the card's.
+	Humour string
+	// Sample is one line in this voice: people read it before they hire,
+	// and the agent is shown what it sounds like.
+	Sample string
 }
 
 type personaFile struct {
@@ -40,6 +47,8 @@ type personaFile struct {
 	Verbosity   string   `toml:"verbosity"`
 	Traits      []string `toml:"traits"`
 	Guidance    string   `toml:"guidance"`
+	Humour      string   `toml:"humour,omitempty"`
+	Sample      string   `toml:"sample,omitempty"`
 }
 
 func parsePersona(slug string, data []byte) (*Persona, error) {
@@ -65,6 +74,13 @@ func parsePersona(slug string, data []byte) (*Persona, error) {
 		Tone:        strings.TrimSpace(f.Tone),
 		Verbosity:   strings.TrimSpace(f.Verbosity),
 		Guidance:    strings.TrimSpace(f.Guidance),
+		Humour:      strings.TrimSpace(f.Humour),
+		Sample:      strings.TrimSpace(f.Sample),
+	}
+	for k, v := range map[string]string{"humour": p.Humour, "sample": p.Sample} {
+		if strings.ContainsAny(v, "\r\n") || len([]rune(v)) > maxPersonaLine {
+			return nil, fmt.Errorf("%s must be one line of at most %d characters", k, maxPersonaLine)
+		}
 	}
 	if p.Description == "" {
 		return nil, fmt.Errorf("description is required")
@@ -119,6 +135,12 @@ func (p *Persona) Render() string {
 			b.WriteString("\n")
 		}
 		b.WriteString("- " + t)
+	}
+	if p.Sample != "" {
+		if b.Len() > 0 {
+			b.WriteString("\n")
+		}
+		b.WriteString("You sound like this (the manner, not the words): “" + p.Sample + "”")
 	}
 	if p.Guidance != "" {
 		if b.Len() > 0 {
@@ -177,7 +199,8 @@ func (s *Store) WritePersona(ws *workspace.Workspace, p *Persona) error {
 		return fmt.Errorf("library: persona slug %q is not a slug (lowercase [a-z0-9._-])", p.Slug)
 	}
 	f := personaFile{Schema: 1, Description: p.Description, Tone: p.Tone,
-		Verbosity: p.Verbosity, Traits: p.Traits, Guidance: p.Guidance}
+		Verbosity: p.Verbosity, Traits: p.Traits, Guidance: p.Guidance,
+		Humour: p.Humour, Sample: p.Sample}
 	var buf strings.Builder
 	if err := toml.NewEncoder(&buf).Encode(f); err != nil {
 		return fmt.Errorf("library: encode persona: %w", err)

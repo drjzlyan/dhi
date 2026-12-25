@@ -201,6 +201,11 @@ func (s *Store) Add(l Lesson) (Lesson, bool, error) {
 			if ex.Status == StatusRetired {
 				ex.Status = StatusActive // learned again: it was not wrong after all
 			}
+			if l.Source == SourceHuman {
+				// F-213: near-duplicates include a change of mind ("port 5432",
+				// then "port 5433"), so the person's newest words stand.
+				ex.Text, ex.Source, ex.Confidence = l.Text, l.Source, max(ex.Confidence, l.Confidence)
+			}
 			stored = *ex
 			return ls, nil
 		}
@@ -413,7 +418,7 @@ func (s *Store) ConsolidateWith(agent string, pol Policy) (Report, error) {
 					last = l.Created
 				}
 				idle := now.Sub(last)
-				if l.Status == StatusActive && pol.StaleDays > 0 &&
+				if l.Status == StatusActive && l.Source != SourceHuman && pol.StaleDays > 0 &&
 					(idle > time.Duration(pol.StaleDays)*day && l.Confidence < 0.75 ||
 						idle > time.Duration(2*pol.StaleDays)*day) {
 					l.Status, l.Updated = StatusRetired, now.UTC()
@@ -432,6 +437,9 @@ func (s *Store) ConsolidateWith(agent string, pol Policy) (Report, error) {
 				if over := len(act) - pol.ActiveMax; over > 0 {
 					strength := func(l Lesson) float64 {
 						age := now.Sub(l.LastUsed).Hours() / 24
+						if l.Source == SourceHuman {
+							return 2 + 0.2/(1+age/30) // what you said goes last
+						}
 						return l.Confidence + 0.2/(1+age/30)
 					}
 					sort.SliceStable(act, func(a, b int) bool { return strength(out[act[a]]) < strength(out[act[b]]) })
