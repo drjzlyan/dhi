@@ -1,6 +1,6 @@
 # F-212 — Agents with a personality who know themselves
 
-Status: in progress (session 77) · library, starter, teamgen, principal, behavior, runtime, wizard, settings, workspace
+Status: done (session 77) · library, starter, teamgen, principal, behavior, runtime, wizard, settings, workspace
 
 The user asked for agents who are "smart, witty and fun to work with", and self-aware.
 
@@ -26,8 +26,14 @@ The user asked for agents who are "smart, witty and fun to work with", and self-
 - Each CLI gets the same text (`TestPromptGoldens`).
 
 ## Acceptance
-- [ ] Old cards still load; editing a card in Settings keeps every field
-- [ ] A default team, and any described team DHI has to fill in, has no repeated voice while one is free
-- [ ] The humour rule is absent for reviewers, plan/review turns, agent-started turns and `off`
-- [ ] Identity, teammates and record reach the prompt; the record follows who ran, not who is assigned
-- [ ] Goldens pin a filled prompt
+- [x] Old cards still load; editing a card in Settings keeps every field
+- [x] A default team, and any described team DHI has to fill in, has no repeated voice while one is free
+- [x] The humour rule is absent for reviewers, plan/review turns, agent-started turns and `off`
+- [x] Identity, teammates and record reach the prompt; the record follows who ran, not who is assigned
+- [x] Goldens pin a filled prompt
+- [x] Live run with a real model (`TestLiveVoices`, claude): voices differ, no joke in the outage answer, the
+      commit message or the review, and the lead says it has no record of last month
+
+## Changed on the way
+- F-081 gave every new hire `terse` or `meticulous` when you asked for brief or detailed replies. That made
+  a team of one voice. The length you like still reaches every agent and wins over its own style.

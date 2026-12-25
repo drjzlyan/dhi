@@ -1200,4 +1200,7 @@ Tracker: `docs/gaps.md` (one checkbox per gap; that file is the source of truth)
 - [x] F-209 describing your project proposes the team and its integrations
 - [x] F-210 initiative: the team tests, reviews and plans on its own, read-only
 - [x] F-211 DHI opens on the office once there is a team (ADR-0055)
-- [ ] Agent personality, self-knowledge, tool suggestions and memory
+- [x] F-212 personality and self-knowledge: distinct voices, humour in chat only, a track record from the cards
+- [x] F-213 memory that sticks: "remember that…" is kept at once, for everyone; finished work is not forgotten
+- [ ] Agents suggest tools to install (host tools, official integrations), with your yes
+- [ ] The sandbox hides an agent's memory and run files from the other agents

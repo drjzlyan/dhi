@@ -1,5 +1,14 @@
 # STATE — current position
 
+### Session 77 (F-212, F-213; branch `personality`)
+
+- `behavior.Self` opens every prompt; it must not name an engine or model (`TestPromptGoldens`). What depends on who asks (`humourBlock`) or changes (`recordBlock`) sits after the cached sections.
+- The humour limits are in `principal.HumourRule`, not in the cards. `humourBlock` decides when it applies.
+- `starter.Voices` deals personas; a new built-in card must join `allPersonas` (a test checks).
+- `lessons.Remember` finds "remember that…"; `SourceHuman` lessons replace older wording and never fade.
+- Voices with a real model: `DHI_EVAL=1 DHI_EVAL_MODEL=sonnet go test ./internal/evals -run TestLiveVoices -v` (30 s, read-only). The runtime needs `CLIEnv: os.Environ()` or claude says it is not logged in.
+- Open: tool suggestions; the sandbox lets an agent's file tools read other agents' `.dhi` files.
+
 ### Session 76 (F-207, F-208; PR #40 `official-integrations`, branch `office` on top of it)
 
 - User asked for official integrations only, open-source readiness, and "your virtual office". No new version until the user asks.
@@ -8,7 +17,7 @@
 - F-208 gotcha: anything `View` calls runs ten times a second in the office. File reads belong in `officeWalls` (once a second).
 - F-209 (branch `onboarding`, on top of `office`): the team draft also proposes official integrations; `Wizard.followUp` adds the integrations step when a run would end without it. Do not press `a` in a live run without the user: it opens the vendor's login in the browser.
 - F-210/F-211 (branch `initiative`, ADR-0055): the user allowed agents to read, review, test and plan alone, never to change files, install or push. `autopilot.Card.Mode` makes a card read-only; `runtime.InitiativeTurn` runs the tests in a throwaway worktree under `.dhi/tmp/check-*`. `launchAutopilots` is the only place that catches up missed cards.
-- Next: personalities, self-knowledge, memory and initiative. How much agents may start alone is the user's decision, still open.
+- PR #43 is merged.
 
 ### Session 75 (M40 F-189…F-195, branch `m40`; M39 merged as PR #25)
 

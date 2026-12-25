@@ -34,7 +34,7 @@ func (s Self) Render() string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("You are " + s.Mate.String())
+	b.WriteString("You are " + s.String())
 	if s.Team != "" {
 		b.WriteString(" on the team " + s.Team)
 		switch s.Lead {

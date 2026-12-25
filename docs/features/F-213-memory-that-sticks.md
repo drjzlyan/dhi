@@ -1,6 +1,6 @@
 # F-213 — Memory that sticks
 
-Status: in progress (session 77) · lessons, runtime · builds on F-068, F-078, F-192
+Status: done (session 77) · lessons, runtime · builds on F-068, F-078, F-192
 
 ## Problem
 - "Remember that…" and "from now on…" were kept only if the model chose to call a tool.
@@ -17,10 +17,15 @@ Status: in progress (session 77) · lessons, runtime · builds on F-068, F-078, 
 - An agent whose answer leans on an old memory says so, with its date.
 
 ## Rules
-- An agent still never reads another's private memory (F-192).
+- DHI still never puts another agent's private memory in a prompt or a tool's answer (F-192).
 - Stored secrets are masked before anything is written.
 
 ## Acceptance
-- [ ] A remembered sentence reaches the same turn's prompt and another agent's next turn
-- [ ] A changed preference replaces the old one
-- [ ] Finished work older than 30 days is still found by recall
+- [x] A remembered sentence reaches the same turn's prompt and another agent's next turn
+- [x] A changed preference replaces the old one
+- [x] Finished work older than 30 days is still found by recall
+
+## Known limits
+- The sandbox gives every agent the whole `.dhi` folder, so an agent's own file tools can open another's
+  memory and run files. Seen in the live run; it was so before. Closing it is its own item (ROADMAP).
+- A remembered sentence is found by its opening words, in English.

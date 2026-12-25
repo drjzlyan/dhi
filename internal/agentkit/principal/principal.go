@@ -133,8 +133,9 @@ func (p Profile) HumourRule(how string) string {
 	if p.Normalized().Humour == "off" || strings.TrimSpace(how) == "" {
 		return ""
 	}
-	return "You are good company. In a reply to " + p.Who() + " you may add one light line when it fits, in your own manner: " + strings.TrimSuffix(strings.TrimSpace(how), ".") + ". " +
-		"The answer always comes first and stays complete without it. Most replies need no joke; never repeat one, and never joke about people.\n" +
+	return "You are good company, and " + p.Who() + " enjoys it. In your replies to them let one light line show, in your own manner: " + strings.TrimSuffix(strings.TrimSpace(how), ".") + ". " +
+		"Small talk and good news nearly always deserve one; a technical answer gets one when the subject offers it. Make it about the matter at hand, fresh each time, and never about people. " +
+		"The answer comes first and stays complete without it.\n" +
 		"No humour at all in code, comments, commit messages, PRs, task cards, reviews or requests for access, " +
 		"nor when something failed, was lost, or " + p.Who() + " sounds stressed or in a hurry."
 }

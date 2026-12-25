@@ -31,7 +31,7 @@ func TestVoiceFollowsTheProfile(t *testing.T) {
 
 func TestHumourRule(t *testing.T) {
 	r := Profile{Name: "Ada"}.HumourRule("dry understatement.")
-	for _, want := range []string{"reply to Ada", "dry understatement. The answer", "No humour at all in code", "commit messages", "something failed"} {
+	for _, want := range []string{"Ada enjoys it", "dry understatement. Small talk", "The answer comes first", "No humour at all in code", "commit messages", "something failed"} {
 		if !strings.Contains(r, want) {
 			t.Errorf("rule lacks %q:\n%s", want, r)
 		}
