@@ -7,6 +7,7 @@ package wizard
 import (
 	"context"
 	"github.com/drjzlyan/dhi/internal/ansi"
+	"slices"
 	"strings"
 	"time"
 
@@ -134,6 +135,9 @@ type Env struct {
 	HireTeam     func(teamgen.Draft) ([]starter.Result, error)
 	Library      func() *library.Store
 	DescribeTeam bool
+	// Suggested are the integrations the hired draft proposed (F-209); the
+	// integrations step offers them first.
+	Suggested []teamgen.Integration
 
 	// Instructions step (F-090): what every employee should always do.
 	// Instructions loads (yours, this workspace's); SaveInstructions
@@ -420,7 +424,10 @@ func (m *Model) advance(skip bool) {
 		m.state.MarkSkipped(m.cur().ID(), m.env.now())
 		m.persist()
 	}
-	if m.single {
+	if !skip {
+		m.followUp()
+	}
+	if m.single && m.idx == len(m.steps)-1 {
 		m.close()
 		return
 	}
@@ -431,6 +438,22 @@ func (m *Model) advance(skip bool) {
 	}
 	m.idx = n
 	m.enter()
+}
+
+// followUp puts the integrations step after a hire that proposed some, in
+// a run that would end without it (one step from the palette, catch-up).
+func (m *Model) followUp() {
+	if m.cur().ID() != "team" || len(m.env.Suggested) == 0 {
+		return
+	}
+	for _, s := range m.steps[m.idx+1:] {
+		if s.ID() == "integrations" {
+			return
+		}
+	}
+	if s := (&integrationsStep{env: m.env}); s.Applies() {
+		m.steps = slices.Insert(m.steps, m.idx+1, Step(s))
+	}
 }
 
 func (m *Model) enter() {

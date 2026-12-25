@@ -1197,4 +1197,6 @@ Tracker: `docs/gaps.md` (one checkbox per gap; that file is the source of truth)
 - [x] F-206 a run whose CLI never loaded DHI's tools says so in its thread
 - [x] F-207 default integrations come from the companies themselves, and DHI checks it
 - [x] F-208 CREW is an office: animated people at work, every spot opens its feature
-- [ ] Onboarding sets up agents, integrations and initiative from the user's own answers
+- [x] F-209 describing your project proposes the team and its integrations
+- [ ] Initiative: how much agents may start alone, chosen in setup (waits for the user's limits)
+- [ ] Agent personality, self-knowledge, tool suggestions and memory

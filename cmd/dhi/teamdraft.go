@@ -53,7 +53,7 @@ func wireTeamDraft(env *wizard.Env, userCfg string, cliLook func(string) (string
 	}
 	options := func(w *workspace.Workspace, o *agentkitOrg.Org) teamgen.Options {
 		opt := composeOptions(w, o)
-		return teamgen.Options{AgentTaken: opt.AgentTaken, TeamTaken: opt.TeamTaken}
+		return teamgen.Options{AgentTaken: opt.AgentTaken, TeamTaken: opt.TeamTaken, Integrations: integrationChoices(w.Root)}
 	}
 	env.Library = func() *library.Store {
 		w, err := workspace.Load(env.Root)
@@ -79,7 +79,7 @@ func wireTeamDraft(env *wizard.Env, userCfg string, cliLook func(string) (string
 			return teamgen.Draft{}, fmt.Errorf("the workspace's message log could not be opened")
 		}
 		lib := library.Open(w)
-		req.Project = projectFacts(w)
+		req.Project, req.Integrations = projectFacts(w), integrationChoices(w.Root)
 		reply, err := agentkitRuntime.AskEngine(ctx, agentkitRuntime.Config{
 			WS: w, Bus: b, Approvals: tools.NewApprovals(),
 			Sandbox: guardWorkspace(decision.Sandbox, w),
@@ -110,6 +110,15 @@ func wireTeamDraft(env *wizard.Env, userCfg string, cliLook func(string) (string
 		}
 		return starter.ApplyAll(w, o, lib, []starter.Template{d.Template()})
 	}
+}
+
+// integrationChoices is the official list a draft may propose from (F-209).
+func integrationChoices(root string) []teamgen.Choice {
+	var out []teamgen.Choice
+	for _, r := range integrationRows(root) {
+		out = append(out, teamgen.Choice{Plugin: r.Plugin, Name: r.Name, Description: r.Description, Installed: r.Installed})
+	}
+	return out
 }
 
 // projectFacts is what the repositories say about themselves: the saved

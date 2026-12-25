@@ -44,7 +44,8 @@ type draftView struct {
 	cancel  context.CancelFunc
 	started time.Time
 	err     string
-	rows    int // rows there are to draw in; 0 = unknown
+	noTools bool // the user took the proposed integrations out
+	rows    int  // rows there are to draw in; 0 = unknown
 	queued  tea.Cmd
 }
 
@@ -97,7 +98,7 @@ func (v *draftView) update(m draftMsg) {
 		v.err = m.err.Error()
 		return
 	}
-	v.draft, v.cur, v.change = &m.draft, 0, nil
+	v.draft, v.cur, v.change, v.noTools = &m.draft, 0, nil, false
 }
 
 // key handles one key; done reports the draft was accepted.
@@ -154,6 +155,8 @@ func (v *draftView) reviewKey(key string) bool {
 		}
 		next := d.Drop(v.cur)
 		v.draft, v.cur, v.err = &next, min(v.cur, len(next.Members)-1), ""
+	case "t":
+		v.noTools = !v.noTools && len(d.Integrations) > 0
 	case "c":
 		in := kit.NewInput("", "e.g. add someone for security, one fewer frontend")
 		v.change, v.err = &in, ""
@@ -230,7 +233,11 @@ func (v *draftView) keys() []string {
 	case v.change != nil:
 		return []string{"enter redraft", "esc cancel"}
 	case v.draft != nil:
-		return []string{"enter hire them", "c change it", "e edit", "x drop", "j/k select", "esc start over"}
+		keys := []string{"enter hire them", "c change it", "e edit", "x drop"}
+		if len(v.draft.Integrations) > 0 {
+			keys = append(keys, "t tools on/off")
+		}
+		return append(keys, "j/k select", "esc start over")
 	}
 	return []string{"enter draft a team", "esc other ways"}
 }
@@ -275,6 +282,26 @@ func (v *draftView) view(w, f int) []string {
 	if v.err != "" {
 		out = append(out, "")
 		wrap(theme.GlyphCross+" "+v.err, theme.DangerText().Render)
+	}
+	return out
+}
+
+// tools are the proposed integrations. The next step adds them, with your
+// yes; nothing here installs.
+func (v *draftView) tools(w int) []string {
+	if len(v.draft.Integrations) == 0 {
+		return nil
+	}
+	if v.noTools {
+		return []string{"", theme.TextMuted().Render("  no tools suggested in the next step (t brings them back)")}
+	}
+	out := []string{"", theme.TextStyle().Render("  Tools they could work in") + theme.TextMuted().Render("  you add them next")}
+	for _, x := range v.draft.Integrations {
+		line := "    " + theme.AccentText().Render(x.Name)
+		if x.Why != "" {
+			line += theme.TextDim().Render("  " + x.Why)
+		}
+		out = append(out, kit.ClipEllipsis(line, w))
 	}
 	return out
 }
@@ -326,6 +353,7 @@ func (v *draftView) review(w int, folded bool) []string {
 	if d.Lead == "" {
 		out = append(out, theme.TextDim().Render("  you lead this team"))
 	}
+	out = append(out, v.tools(w)...)
 	for _, n := range d.Notes {
 		for _, l := range kit.WrapWords("note: "+n, w) {
 			out = append(out, theme.TextMuted().Render(l))

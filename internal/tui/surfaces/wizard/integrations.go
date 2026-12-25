@@ -3,11 +3,13 @@ package wizard
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"charm.land/bubbletea/v2"
 
+	"github.com/drjzlyan/dhi/internal/agentkit/teamgen"
 	"github.com/drjzlyan/dhi/internal/tui/kit"
 	"github.com/drjzlyan/dhi/internal/tui/theme"
 )
@@ -58,6 +60,8 @@ type integrationsStep struct {
 	msg     string
 	err     string
 	pending tea.Cmd
+	queue   []string // plugins still to add after the one installing (a)
+	failed  []string // what this round could not add
 }
 
 func (*integrationsStep) ID() string    { return "integrations" }
@@ -68,15 +72,54 @@ func (s *integrationsStep) Applies() bool {
 }
 
 func (s *integrationsStep) Enter() tea.Cmd {
-	s.phase, s.msg, s.err = intList, "", ""
+	s.phase, s.msg, s.err, s.queue = intList, "", "", nil
 	s.refresh()
+	if len(s.env.Suggested) > 0 {
+		s.cur = 0
+	}
 	return nil
 }
 
 func (s *integrationsStep) refresh() {
 	s.rows = s.env.IntegrationRows()
+	// What your description called for comes first, in the draft's order.
+	rank := func(r IntegrationRow) int {
+		if i := s.suggestion(r.Plugin); i >= 0 {
+			return i
+		}
+		return len(s.env.Suggested)
+	}
+	slices.SortStableFunc(s.rows, func(a, b IntegrationRow) int { return rank(a) - rank(b) })
 	if s.cur >= len(s.rows) {
 		s.cur = max(len(s.rows)-1, 0)
+	}
+}
+
+func (s *integrationsStep) suggestion(plugin string) int {
+	return slices.IndexFunc(s.env.Suggested, func(x teamgen.Integration) bool { return x.Plugin == plugin })
+}
+
+// open lists the suggested plugins that are not added yet.
+func (s *integrationsStep) open() []string {
+	var out []string
+	for _, r := range s.rows {
+		if !r.Installed && s.suggestion(r.Plugin) >= 0 {
+			out = append(out, r.Plugin)
+		}
+	}
+	return out
+}
+
+// next starts the first queued plugin.
+func (s *integrationsStep) next() {
+	for len(s.queue) > 0 {
+		plugin := s.queue[0]
+		s.queue = s.queue[1:]
+		if i := slices.IndexFunc(s.rows, func(r IntegrationRow) bool { return r.Plugin == plugin }); i >= 0 {
+			s.cur = i
+			s.start(s.rows[i], whoRecommended)
+			return
+		}
 	}
 }
 
@@ -104,6 +147,7 @@ func (s *integrationsStep) HandleKey(key string) Action {
 		case kit.FormCancel:
 			s.phase = intList
 		case kit.FormSubmit:
+			s.failed = nil
 			s.start(row, s.who.Values()[0])
 		}
 		return Stay
@@ -118,6 +162,11 @@ func (s *integrationsStep) HandleKey(key string) Action {
 	case "k", "up":
 		if s.cur > 0 {
 			s.cur--
+		}
+	case "a":
+		if s.queue = s.open(); len(s.queue) > 0 {
+			s.msg, s.err, s.failed = "", "", nil
+			s.next()
 		}
 	case "s", "space", " ":
 		if ok && !row.Installed {
@@ -151,19 +200,29 @@ func (s *integrationsStep) Update(msg tea.Msg) tea.Cmd {
 	}
 	s.phase = intList
 	if m.err != nil {
-		s.err = fmt.Sprintf("could not add %s: %v", m.name, m.err)
-		return nil
+		s.failed = append(s.failed, fmt.Sprintf("could not add %s: %v", m.name, m.err))
+		s.err = strings.Join(s.failed, "\n")
+		s.next()
+		return s.TakeCmd()
 	}
 	s.env.Changed = true // servers are read at launch
 	s.env.Applied = append(s.env.Applied, "added "+m.name+" ("+m.note+")")
 	s.msg = m.name + " added — " + m.note
 	s.refresh()
-	return nil
+	s.next()
+	return s.TakeCmd()
 }
 
 func (s *integrationsStep) status(r IntegrationRow) string {
 	if r.Installed {
 		return kit.Badge(theme.BadgeOK, "added")
+	}
+	if i := s.suggestion(r.Plugin); i >= 0 {
+		out := kit.Badge(theme.BadgeInfo, "suggested")
+		if why := s.env.Suggested[i].Why; why != "" {
+			out += theme.TextDim().Render("  " + why)
+		}
+		return out
 	}
 	return kit.Badge(theme.BadgeNeutral, "not added")
 }
@@ -177,6 +236,9 @@ func (s *integrationsStep) Keys() []string {
 		return nil
 	}
 	keys := []string{"↑/↓ select"}
+	if len(s.open()) > 0 {
+		keys = append(keys, "a add all suggested")
+	}
 	if r, ok := s.selected(); ok && !r.Installed {
 		keys = append(keys, "s add")
 	}

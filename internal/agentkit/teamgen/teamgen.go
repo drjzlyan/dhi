@@ -7,6 +7,7 @@ package teamgen
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -42,16 +43,33 @@ type Draft struct {
 	Lead    string   `json:"lead"`
 	Summary string   `json:"summary"`
 	Members []Member `json:"members"`
+	// Integrations are the tools the team would work in (F-209). A proposal
+	// only: setup installs one when the user adds it.
+	Integrations []Integration `json:"integrations,omitempty"`
 	// Notes say what DHI changed in the reply (an unknown role, a taken name).
 	Notes []string `json:"-"`
 }
 
+// Integration is one proposed plugin from the official list.
+type Integration struct {
+	Name   string `json:"-"` // the display name, from the list
+	Plugin string `json:"plugin"`
+	Why    string `json:"why"`
+}
+
+// Choice is an official integration a draft may propose.
+type Choice struct {
+	Plugin, Name, Description string
+	Installed                 bool // there already: not proposed again
+}
+
 // Request is what a draft is made from. Prev and Change revise a draft.
 type Request struct {
-	Description string
-	Project     string // the brief and stack, repo text
-	Prev        *Draft
-	Change      string
+	Description  string
+	Project      string // the brief and stack, repo text
+	Integrations []Choice
+	Prev         *Draft
+	Change       string
 }
 
 // Prompt asks for one JSON object describing the team.
@@ -77,14 +95,25 @@ func Prompt(req Request, lib *library.Store) string {
 	list("Skills (use only these, or none)", lib.Skills())
 	// Fenced: an installed skill's description is a third party's text.
 	b.WriteString("The library to pick from:\n" + untrusted.Wrap("library", cards.String()) + "\n\n")
+	ask := ""
+	var offer []string
+	for _, c := range req.Integrations {
+		if !c.Installed {
+			offer = append(offer, "- "+c.Plugin+": "+c.Name+". "+oneLine(c.Description, 160))
+		}
+	}
+	if len(offer) > 0 {
+		b.WriteString("Integrations the team can work in (use only these, or none):\n" + strings.Join(offer, "\n") + "\n\n")
+		ask = `,"integrations":[{"plugin":"integration slug","why":"what the team does with it, in a few words"}]`
+	}
 	if req.Prev != nil {
 		prev, _ := json.Marshal(req.Prev)
 		b.WriteString("You already proposed this team:\n" + string(prev) + "\n\nThey asked for this change. Keep everything it does not touch:\n" + strings.TrimSpace(req.Change) + "\n\n")
 	}
 	fmt.Fprintf(&b, `Reply with ONLY one JSON object, no code fence:
-{"team":"short-slug","lead":"name of a member, or empty if the person leads","summary":"one sentence: why this team","members":[{"name":"one short first name","role":"role slug","persona":"persona slug","skills":["skill slug"],"focus":"what this agent owns on THIS project, naming its areas and standards; at most %d characters","why":"why the team needs it, in a few words"}]}
+{"team":"short-slug","lead":"name of a member, or empty if the person leads","summary":"one sentence: why this team","members":[{"name":"one short first name","role":"role slug","persona":"persona slug","skills":["skill slug"],"focus":"what this agent owns on THIS project, naming its areas and standards; at most %d characters","why":"why the team needs it, in a few words"}]%s}
 
-Rules: 2 to %d members. Add a lead only for 3 or more members. Exactly one role each. No two members with the same focus. Always cover checking the work (tester or reviewer). Do not use tools.`, MaxFocus, MaxMembers)
+Rules: 2 to %d members. Add a lead only for 3 or more members. Exactly one role each. No two members with the same focus. Always cover checking the work (tester or reviewer). Propose an integration only when their words or repository name that product. Do not use tools.`, MaxFocus, ask, MaxMembers)
 	return b.String()
 }
 
@@ -92,6 +121,8 @@ Rules: 2 to %d members. Add a lead only for 3 or more members. Exactly one role 
 type Options struct {
 	AgentTaken func(id string) bool // existing and archived agents
 	TeamTaken  func(slug string) bool
+	// Integrations a draft may propose; anything else is left out.
+	Integrations []Choice
 }
 
 // Parse reads the reply and makes it valid: everything it had to change is
@@ -165,6 +196,7 @@ func Clean(d Draft, lib *library.Store, opt Options) (Draft, error) {
 		return Draft{}, fmt.Errorf("the reply had no member with a role this workspace knows")
 	}
 	out.Lead = lead
+	out.Integrations = cleanIntegrations(d.Integrations, opt.Integrations, note)
 	base := slug(d.Team)
 	if base == "" {
 		base = "team"
@@ -174,6 +206,29 @@ func Clean(d Draft, lib *library.Store, opt Options) (Draft, error) {
 		out.Team = fmt.Sprintf("%s-%d", base, n)
 	}
 	return out, nil
+}
+
+func cleanIntegrations(in []Integration, known []Choice, note func(string, ...any)) []Integration {
+	var out []Integration
+	seen := map[string]bool{}
+	for _, x := range in {
+		x.Plugin = strings.ToLower(oneLine(x.Plugin, 40))
+		if seen[x.Plugin] {
+			continue
+		}
+		seen[x.Plugin] = true
+		i := slices.IndexFunc(known, func(c Choice) bool { return c.Plugin == x.Plugin })
+		if i < 0 {
+			note("left out %q: it is not one of the official integrations", x.Plugin)
+			continue
+		}
+		if known[i].Installed {
+			continue
+		}
+		x.Name, x.Why = known[i].Name, oneLine(x.Why, maxWhy)
+		out = append(out, x)
+	}
+	return out
 }
 
 // Drop removes member i. A dropped lead is replaced by another member who
