@@ -248,7 +248,7 @@ func (m *Model) tellAgent(p proposal, text string) {
 	if m.chat == nil || m.chat.bus == nil || p.from == "" {
 		return
 	}
-	posted, err := m.chat.bus.Post(bus.Message{Channel: "dm:" + p.from, Author: bus.Human, Text: text})
+	posted, err := m.chat.bus.Post(bus.Message{Channel: "dm:" + p.from, Author: bus.Human, Kind: bus.KindAuto, Text: text})
 	if err != nil {
 		m.pairNote += " (could not tell " + p.from + ": " + err.Error() + ")"
 		return

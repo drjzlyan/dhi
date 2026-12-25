@@ -158,6 +158,7 @@ func (m *Model) runAutopilotNow(slug string) error {
 	msg := bus.Message{
 		Channel: "dm:" + c.Agent,
 		Author:  bus.Human,
+		Kind:    bus.KindAuto,
 		Text:    "[autopilot " + c.Slug + "] " + c.Prompt,
 		At:      m.now(),
 	}

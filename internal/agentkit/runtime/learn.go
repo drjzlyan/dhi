@@ -151,11 +151,11 @@ func (r *Runtime) lessonsBlock(agentID, query string, lim promptLimits) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n\nLessons you have learned from past work (apply them):")
+	b.WriteString("\n\nLessons you have learned from past work (apply them; where two disagree, the human's word beats yours and the newer beats the older):")
 	for _, l := range ls {
 		b.WriteString("\n- " + truncateRunes(l.Text, 240))
 		if l.Scope == lessons.ScopeUser {
-			b.WriteString(" (the human's preference)")
+			b.WriteString(" (the human's preference, " + l.Updated.Local().Format("2006-01-02") + ")")
 		}
 	}
 	return b.String()

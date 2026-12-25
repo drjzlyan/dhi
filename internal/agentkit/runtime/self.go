@@ -65,7 +65,7 @@ func mate(m *manifest.Agent) behavior.Mate {
 // Reviews, plans and turns another agent or DHI started stay plain: other
 // agents and DHI act on those words.
 func (r *Runtime) humourBlock(m *manifest.Agent, p *library.Persona, trigger bus.Message, mode string) string {
-	if p == nil || trigger.Author != bus.Human || m.Role == "reviewer" || mode == behavior.ModePlan || mode == behavior.ModeReview {
+	if p == nil || !bus.Typed(trigger) || m.Role == "reviewer" || mode == behavior.ModePlan || mode == behavior.ModeReview {
 		return ""
 	}
 	if rule := r.tuning().Principal.HumourRule(p.Humour); rule != "" {

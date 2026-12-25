@@ -15,6 +15,9 @@ var rememberRe = regexp.MustCompile(`(?i)^(?:(remember(?: that\b|:)|make a note(
 // fillerRe is what people say before it.
 var fillerRe = regexp.MustCompile(`(?i)^(?:(?:and|also|oh|ok|okay|so|please|btw|by the way)[ ,]+)+`)
 
+// addressRe is a command and the names a message opens with.
+var addressRe = regexp.MustCompile(`(?i)^(?:/[a-z][\w-]*\s+)?(?:(?:hey|hi|hello)[ ,]+)?(?:@[\w.-]*\w[ ,:]+)*`)
+
 // sentenceEnd splits at a line, or at . ! ? before a space.
 var sentenceEnd = regexp.MustCompile(`[.!?]+(?:\s+|$)|\n+`)
 
@@ -36,7 +39,7 @@ func Remember(text string) []string {
 			if m := sentenceEnd.FindStringIndex(line); m != nil {
 				end, next = m[0], m[1]
 			}
-			s := fillerRe.ReplaceAllString(strings.TrimSpace(line[:end]), "")
+			s := fillerRe.ReplaceAllString(addressRe.ReplaceAllString(strings.TrimSpace(line[:end]), ""), "")
 			question := strings.Contains(line[end:next], "?")
 			line = line[next:]
 			at := rememberRe.FindStringSubmatchIndex(s)

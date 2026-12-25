@@ -73,7 +73,7 @@ func TestVerifyFailureIsLearned(t *testing.T) {
 	// What was learned rides the next prompt.
 	next := mustPost(t, h, bus.Message{Channel: "#general", Thread: trig.ID, Author: bus.Human, Text: "@scout split 1000 among 3 again"})
 	_ = h.rt.Turn(context.Background(), "scout", next)
-	if !strings.Contains(spawnArgs(t, h, 4), "Lessons you have learned from past work (apply them):\n- Distribute the remainder one cent at a time") {
+	if !strings.Contains(spawnArgs(t, h, 4), "the newer beats the older):\n- Distribute the remainder one cent at a time") {
 		t.Fatalf("lesson not injected:\n%s", spawnArgs(t, h, 4))
 	}
 }
@@ -140,7 +140,7 @@ func TestPinnedAndUserLessonsInPrompt(t *testing.T) {
 	_, _, _ = st.Add(lessons.Lesson{Scope: lessons.ScopeUser, Text: "Keep the fix minimal", Confidence: 0.9})
 	_ = h.rt.Turn(context.Background(), "scout", trig)
 	args := spawnArgs(t, h, 1)
-	if !strings.Contains(args, "- Never touch the vendor directory") || !strings.Contains(args, "- Keep the fix minimal (the human's preference)") {
+	if !strings.Contains(args, "- Never touch the vendor directory") || !strings.Contains(args, "- Keep the fix minimal (the human's preference, 20") {
 		t.Fatalf("lessons block:\n%s", args)
 	}
 }

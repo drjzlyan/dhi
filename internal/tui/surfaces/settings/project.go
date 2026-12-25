@@ -90,7 +90,7 @@ func (m *Model) askInterview() string {
 		if t.Lead == "" || t.Lead == org.Human {
 			continue
 		}
-		posted, err := m.d.Bus.Post(bus.Message{Channel: "#" + t.Name, Author: bus.Human,
+		posted, err := m.d.Bus.Post(bus.Message{Channel: "#" + t.Name, Author: bus.Human, Kind: bus.KindAuto,
 			Text: "@" + t.Lead + " " + brief.InterviewRequest})
 		if err != nil {
 			return "failed: " + err.Error()

@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -192,7 +193,7 @@ func (s *Store) Add(l Lesson) (Lesson, bool, error) {
 	var stored Lesson
 	added := false
 	err := s.mutate(l.Scope, l.Agent, func(ls []Lesson) ([]Lesson, error) {
-		if i := nearest(ls, l.Text); i >= 0 {
+		if i := match(ls, l); i >= 0 {
 			ex := &ls[i]
 			ex.Confidence = clamp(ex.Confidence+0.15*(1-ex.Confidence)+0.05, 0, 1)
 			ex.Runs = appendUnique(ex.Runs, l.Runs...)
@@ -202,9 +203,7 @@ func (s *Store) Add(l Lesson) (Lesson, bool, error) {
 				ex.Status = StatusActive // learned again: it was not wrong after all
 			}
 			if l.Source == SourceHuman {
-				// F-213: near-duplicates include a change of mind ("port 5432",
-				// then "port 5433"), so the person's newest words stand.
-				ex.Text, ex.Source, ex.Confidence = l.Text, l.Source, max(ex.Confidence, l.Confidence)
+				ex.Source = SourceHuman // the person said it too: it stands
 			}
 			stored = *ex
 			return ls, nil
@@ -245,6 +244,22 @@ func nearest(ls []Lesson, text string) int {
 	return -1
 }
 
+// match is the lesson l repeats, or -1. What a person said merges only
+// with the same words (F-213): "staging listens on 5432" and "production
+// listens on 5433" read alike and are two facts.
+func match(ls []Lesson, l Lesson) int {
+	if l.Source != SourceHuman {
+		return nearest(ls, l.Text)
+	}
+	return slices.IndexFunc(ls, func(x Lesson) bool { return norm(x.Text) == norm(l.Text) })
+}
+
+// maxStanding is how many of the person's newest words ride every turn.
+const maxStanding = 6
+
+// standing is a preference the person stated themselves.
+func (l Lesson) standing() bool { return l.Source == SourceHuman && l.Scope == ScopeUser }
+
 // List returns one agent's private lessons plus the user lessons
 // (agent "" = user lessons only), newest first.
 func (s *Store) List(agent string) ([]Lesson, error) {
@@ -272,8 +287,9 @@ func (s *Store) List(agent string) ([]Lesson, error) {
 	return out, nil
 }
 
-// Retrieve picks the lessons for a turn: every pinned lesson, then the
-// best k live ones by relevance to query (similarity, confidence,
+// Retrieve picks the lessons for a turn: every pinned lesson, the newest
+// things the person said (whatever the task: they rarely share its words),
+// then the best k other live ones by relevance to query (similarity, confidence,
 // recency). It does not count a use: prompts are rebuilt within a turn
 // (compaction, fallback, verify rounds) — the caller marks once with
 // MarkUsed.
@@ -282,11 +298,13 @@ func (s *Store) Retrieve(agent, query string, k int) ([]Lesson, error) {
 	if err != nil {
 		return nil, err
 	}
-	var pinned, live []Lesson
-	for _, l := range all {
+	var pinned, standing, live []Lesson
+	for _, l := range all { // newest first
 		switch {
 		case l.Status == StatusPinned:
 			pinned = append(pinned, l)
+		case l.live() && l.standing() && len(standing) < maxStanding:
+			standing = append(standing, l)
 		case l.live():
 			live = append(live, l)
 		}
@@ -325,7 +343,7 @@ func (s *Store) Retrieve(agent, query string, k int) ([]Lesson, error) {
 		}
 		live = picked
 	}
-	return append(pinned, live...), nil
+	return append(append(pinned, standing...), live...), nil
 }
 
 // MarkUsed counts one use of each lesson (once per turn).
@@ -405,7 +423,7 @@ func (s *Store) ConsolidateWith(agent string, pol Policy) (Report, error) {
 			var out []Lesson
 			for _, l := range ls {
 				if l.live() {
-					if i := nearest(out, l.Text); i >= 0 && out[i].live() {
+					if i := match(out, l); i >= 0 && out[i].live() {
 						out[i].Confidence = clamp(max(out[i].Confidence, l.Confidence)+0.05, 0, 1)
 						out[i].Runs = appendUnique(out[i].Runs, l.Runs...)
 						out[i].Uses += l.Uses
@@ -430,16 +448,13 @@ func (s *Store) ConsolidateWith(agent string, pol Policy) (Report, error) {
 			if pol.ActiveMax > 0 {
 				var act []int
 				for i, l := range out {
-					if l.Status == StatusActive {
+					if l.Status == StatusActive && l.Source != SourceHuman {
 						act = append(act, i)
 					}
 				}
 				if over := len(act) - pol.ActiveMax; over > 0 {
 					strength := func(l Lesson) float64 {
 						age := now.Sub(l.LastUsed).Hours() / 24
-						if l.Source == SourceHuman {
-							return 2 + 0.2/(1+age/30) // what you said goes last
-						}
 						return l.Confidence + 0.2/(1+age/30)
 					}
 					sort.SliceStable(act, func(a, b int) bool { return strength(out[act[a]]) < strength(out[act[b]]) })

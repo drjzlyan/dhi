@@ -210,7 +210,7 @@ func (r *Runtime) gatePlan(ctx context.Context, agentID string, trigger bus.Mess
 		return nil
 	}
 	approved, perr := r.cfg.Bus.Post(bus.Message{
-		Channel: trigger.Channel, Thread: bus.ThreadOf(trigger), Author: bus.Human,
+		Channel: trigger.Channel, Thread: bus.ThreadOf(trigger), Author: bus.Human, Kind: bus.KindAuto,
 		Text: "Plan approved. Carry it out, step by step, and keep plan_update current:\n" + plan,
 	})
 	if perr != nil {

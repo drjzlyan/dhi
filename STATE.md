@@ -5,7 +5,7 @@
 - `behavior.Self` opens every prompt; it must not name an engine or model (`TestPromptGoldens`). What depends on who asks (`humourBlock`) or changes (`recordBlock`) sits after the cached sections.
 - The humour limits are in `principal.HumourRule`, not in the cards. `humourBlock` decides when it applies.
 - `starter.Voices` deals personas; a new built-in card must join `allPersonas` (a test checks).
-- `lessons.Remember` finds "remember that…"; `SourceHuman` lessons replace older wording and never fade.
+- `lessons.Remember` finds "remember that…"; `SourceHuman` lessons merge only on the same words, never fade, and the six newest ride every turn. Messages DHI posts in the human's name carry `bus.KindAuto`; use `bus.Typed` to ask whether a person wrote one.
 - Voices with a real model: `DHI_EVAL=1 DHI_EVAL_MODEL=sonnet go test ./internal/evals -run TestLiveVoices -v` (30 s, read-only). The runtime needs `CLIEnv: os.Environ()` or claude says it is not logged in.
 - Open: tool suggestions; the sandbox lets an agent's file tools read other agents' `.dhi` files.
 

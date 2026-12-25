@@ -1,21 +1,21 @@
 package runtime
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 	"github.com/drjzlyan/dhi/internal/agentkit/episode"
 	"github.com/drjzlyan/dhi/internal/agentkit/lessons"
+	"github.com/drjzlyan/dhi/internal/agentkit/memory"
 )
 
 // remember stores what a person asks to be remembered (F-213) before the
 // turn runs, so this turn already follows it. It costs no model call.
 func (r *Runtime) remember(agentID string, trigger bus.Message) {
-	if r.cfg.Lessons == nil || trigger.Author != bus.Human {
+	if r.cfg.Lessons == nil || !bus.Typed(trigger) {
 		return
 	}
-	for _, s := range lessons.Remember(stripMention(trigger.Text, agentID)) {
+	for _, s := range lessons.Remember(trigger.Text) {
 		if r.cfg.Redact != nil {
 			s = r.cfg.Redact(s)
 		}
@@ -27,6 +27,8 @@ func (r *Runtime) remember(agentID string, trigger bus.Message) {
 			r.alert(trigger, agentID, "I could not store that: "+err.Error())
 		case added:
 			r.notice(trigger, agentID, "everyone will remember: "+l.Text+" (change it in Settings → BRAIN)")
+		default:
+			r.notice(trigger, agentID, "already remembered: "+l.Text)
 		}
 	}
 }
@@ -41,12 +43,14 @@ func (r *Runtime) keepEpisode(agentID, title string, ep episode.Episode) error {
 	if goal == "" {
 		goal = title
 	}
-	line := fmt.Sprintf("finished work from %s: %s", ep.Updated.Format("2006-01-02"), truncateRunes(strings.TrimSpace(goal), 300))
+	line := "finished: " + truncateRunes(strings.TrimSpace(goal), 300)
 	if ep.LastSummary != "" {
 		line += " → " + ep.LastSummary
 	}
 	if ep.Verify != "" {
 		line += " (DHI's check: " + ep.Verify + ")"
 	}
-	return r.cfg.Memory.Append(agentID, "work", line)
+	// Dated when it happened and kept out of the live journal: old work is
+	// not news.
+	return r.cfg.Memory.Archive(agentID, memory.Entry{At: ep.Updated, Kind: "work", Text: line})
 }

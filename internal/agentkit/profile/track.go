@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/drjzlyan/dhi/internal/agentkit/clirun"
 	"github.com/drjzlyan/dhi/internal/tasks"
 )
 
@@ -15,7 +16,8 @@ import (
 type Track struct {
 	Cards, Done int
 	Recent      []tasks.Task // finished, latest first, at most 3
-	// The latest run that did not end well; zero when none did.
+	// The latest run the agent itself failed; zero when none did. A signed
+	// out CLI, a rate limit or your own stop is not its doing.
 	Stumble     tasks.Run
 	StumbleCard string
 }
@@ -34,7 +36,7 @@ func TrackOf(cards []tasks.Task, id string) Track {
 			if r.Finished.After(last[c.Slug]) {
 				last[c.Slug] = r.Finished
 			}
-			if r.Status != tasks.RunOK && r.Finished.After(t.Stumble.Finished) {
+			if ownFailure(r) && r.Finished.After(t.Stumble.Finished) {
 				t.Stumble, t.StumbleCard = r, c.Title
 			}
 		}
@@ -50,6 +52,14 @@ func TrackOf(cards []tasks.Task, id string) Track {
 	sort.SliceStable(t.Recent, func(i, j int) bool { return last[t.Recent[i].Slug].After(last[t.Recent[j].Slug]) })
 	t.Recent = slices.Clip(t.Recent[:min(len(t.Recent), 3)])
 	return t
+}
+
+func ownFailure(r tasks.Run) bool {
+	if r.Status == tasks.RunOK || r.StopReason != "" {
+		return false
+	}
+	f := clirun.Classify(r.Status == tasks.RunTimeout, r.Error)
+	return f == clirun.FailCrash || f == clirun.FailNoFinal
 }
 
 // Line is the record in a few words; "" before the first card.
