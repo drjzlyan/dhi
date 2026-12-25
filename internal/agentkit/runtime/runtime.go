@@ -81,6 +81,10 @@ type Config struct {
 	// remote's default branch; added to every agent CLI's git through
 	// GIT_CONFIG_* (F-086). "" = none.
 	PushGuard string
+	// SandboxGitConfig returns the git config with the user's name and
+	// email for a sandbox that hides ~/.gitconfig (bubblewrap, F-205);
+	// "" = none set. Read per spawn: an identity set later counts.
+	SandboxGitConfig func(context.Context) string
 	// Redact scrubs known secret values (F-088) from tool results, run
 	// records and transcripts; nil = none. The bus carries its own.
 	Redact func(string) string

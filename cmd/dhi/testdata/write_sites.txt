@@ -44,6 +44,7 @@ internal/evals/evals.go 4
 internal/fsx/fsx.go 8
 internal/gitcore/defaultref.go 2
 internal/gitcore/pushguard.go 2
+internal/gitcore/sandboxid.go 4
 internal/ideation/ideation.go 8
 internal/ideation/proposals.go 6
 internal/jsonl/jsonl.go 6
