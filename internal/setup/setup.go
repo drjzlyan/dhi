@@ -68,7 +68,7 @@ func (s State) Has(id string) bool { _, ok := s.Steps[id]; return ok }
 
 // WorkspaceSteps are the steps whose answer belongs to one workspace:
 // applying or skipping them elsewhere says nothing about this one.
-var WorkspaceSteps = map[string]bool{"workspace": true, "project": true, "team": true, "integrations": true}
+var WorkspaceSteps = map[string]bool{"workspace": true, "project": true, "team": true, "integrations": true, "initiative": true}
 
 // Scoped is the progress that holds in a workspace: your steps from the
 // user state, the workspace's steps from its own state only. Finished

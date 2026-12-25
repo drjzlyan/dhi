@@ -7,6 +7,7 @@
 - F-208: `internal/tui/office` is the simulation (pixels, no app knowledge); `workspace/officeview.go` maps live turns to it. CREW's list tests set `office.list = true`. `lookSalt` was picked so the starter names look different.
 - F-208 gotcha: anything `View` calls runs ten times a second in the office. File reads belong in `officeWalls` (once a second).
 - F-209 (branch `onboarding`, on top of `office`): the team draft also proposes official integrations; `Wizard.followUp` adds the integrations step when a run would end without it. Do not press `a` in a live run without the user: it opens the vendor's login in the browser.
+- F-210/F-211 (branch `initiative`): code written, not finished; `docs/features/F-210-initiative.md` lists what is left.
 - Next: personalities, self-knowledge, memory and initiative. How much agents may start alone is the user's decision, still open.
 
 ### Session 75 (M40 F-189…F-195, branch `m40`; M39 merged as PR #25)

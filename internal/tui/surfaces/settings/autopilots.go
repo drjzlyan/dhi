@@ -42,6 +42,9 @@ func (m *Model) autopilotsKey(key string) bool {
 	case "t":
 		m.addRituals()
 		return true
+	case "i":
+		m.toggleInitiative()
+		return true
 	case "n":
 		if m.d.Autopilots == nil {
 			return false
@@ -149,6 +152,9 @@ func (m *Model) runAutopilotNow(slug string) error {
 		return fmt.Errorf("autopilot %q: agent %q not on roster (recheck autopilot card or roster)",
 			c.Slug, c.Agent)
 	}
+	if err := c.CanStart(m.d.Runtime); err != nil {
+		return err
+	}
 	msg := bus.Message{
 		Channel: "dm:" + c.Agent,
 		Author:  bus.Human,
@@ -172,7 +178,7 @@ func (m *Model) runAutopilotNow(slug string) error {
 			_ = m.d.Tasks.BindThread(tslug, "dm:"+c.Agent, posted.ID)
 		}
 	}
-	go m.d.Runtime.Handle(context.Background(), posted)
+	go c.Start(context.Background(), m.d.Runtime, posted)
 	return m.d.Autopilots.MarkRan(c.Slug, m.now())
 }
 
@@ -238,7 +244,7 @@ func (m *Model) autopilotsView() []string {
 	}
 	if len(rows) == 0 {
 		out = append(out, theme.TextDim().Render(
-			"(no autopilots — \"n\" to schedule one)"))
+			"(no autopilots — \"n\" to schedule one, \"i\" to let the team look, test and plan on its own)"))
 		return out
 	}
 	out = append(out, theme.TextMuted().Render(
@@ -259,6 +265,9 @@ func (m *Model) autopilotsView() []string {
 			style.Render(padTo(sched, 28)) +
 			theme.Hint().Render(padTo(m.autoNext(card), 16)) +
 			theme.TextDim().Render(m.autoResult(card))
+		if card.Mode != "" {
+			line += theme.Hint().Render("  read-only")
+		}
 		if card.CreateTask {
 			line += theme.WarningText().Render("  task")
 		}
@@ -306,6 +315,31 @@ func cursorGlyph(on bool) string {
 		return theme.GlyphCursor + " "
 	}
 	return "  "
+}
+
+// toggleInitiative turns the team's own read-only chores on or off (F-210).
+func (m *Model) toggleInitiative() {
+	if m.d.Autopilots == nil {
+		m.flash = "initiative unavailable (not inside a workspace)"
+		return
+	}
+	on := !m.d.Autopilots.Initiative()
+	var team []autopilot.Member
+	rows, _ := m.agentRows()
+	for _, r := range rows {
+		if !r.archived {
+			team = append(team, autopilot.Member{ID: r.id, Role: r.role})
+		}
+	}
+	if err := m.d.Autopilots.SetInitiative(on, team); err != nil {
+		m.flash = "failed: " + err.Error()
+		return
+	}
+	if on {
+		m.flash = "your team now looks, tests and plans on its own; it changes nothing without your yes"
+	} else {
+		m.flash = "your team waits for you"
+	}
 }
 
 // addRituals adds the team rituals (F-071): a daily standup per team led

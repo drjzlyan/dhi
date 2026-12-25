@@ -256,6 +256,9 @@ type Config struct {
 	// DesktopNotifications: OSC 9 notifications while the terminal is
 	// blurred (F-117); on unless turned off (F-139).
 	DesktopNotifications bool `toml:"desktop_notifications"`
+	// OfficeFirst opens DHI on the office once there is a team (F-211);
+	// off opens on the Editor.
+	OfficeFirst bool `toml:"office_first"`
 	// ThemeSet reports that a config layer named the theme. When none
 	// did, the app follows the terminal's background (light terminals
 	// get the light theme). Never written.
@@ -290,6 +293,7 @@ func Defaults() Config {
 		Schema:               SchemaVersion,
 		Theme:                theme.Dark().Name,
 		DesktopNotifications: true,
+		OfficeFirst:          true,
 		Editor:               Editor{TabWidth: 4, LineNumbers: true, Autosave: AutosaveOff, RestoreSession: true, Breadcrumbs: true, InlineCompletion: true},
 		Terminal:             Terminal{Scrollback: 1000},
 		Security:             Security{Sandbox: SandboxAuto},
@@ -307,7 +311,7 @@ func DefaultMemory() Memory {
 
 // Known reports the accepted top-level keys (for doctor warnings).
 func Known() []string {
-	return []string{"schema", "theme", "reduced_motion", "desktop_notifications", "engine", "editor",
+	return []string{"schema", "theme", "reduced_motion", "desktop_notifications", "office_first", "engine", "editor",
 		"terminal", "security", "editor.tab_width", "editor.line_numbers", "editor.wrap", "editor.autosave", "editor.blame", "editor.inlay_hints", "editor.semantic_tokens", "editor.breadcrumbs", "editor.sticky_scroll", "editor.inline_completion", "editor.restore_session",
 		"worktrees", "worktrees.root",
 		"terminal.scrollback", "security.sandbox",
@@ -603,6 +607,7 @@ type fileLayer struct {
 	Theme                string            `toml:"theme"`
 	ReducedMotion        *bool             `toml:"reduced_motion"`
 	DesktopNotifications *bool             `toml:"desktop_notifications"`
+	OfficeFirst          *bool             `toml:"office_first"`
 	Engine               string            `toml:"engine"`
 	Scopes               map[string]string `toml:"scopes"`
 	Keys                 map[string]string `toml:"keys"`
@@ -726,6 +731,9 @@ func (f fileLayer) mergeInto(dst *Config) {
 	}
 	if f.DesktopNotifications != nil {
 		dst.DesktopNotifications = *f.DesktopNotifications
+	}
+	if f.OfficeFirst != nil {
+		dst.OfficeFirst = *f.OfficeFirst
 	}
 	if f.Engine != "" {
 		dst.Engine = strings.TrimSpace(f.Engine)

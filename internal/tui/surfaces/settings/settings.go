@@ -557,6 +557,7 @@ const (
 	rowTheme
 	rowReducedMotion
 	rowDesktopNotifications
+	rowOfficeFirst
 	rowTabWidth
 	rowLineNumbers
 	rowWrap
@@ -721,6 +722,8 @@ func (m *Model) cycle(dir int) {
 		m.cfg.ReducedMotion = !m.cfg.ReducedMotion
 	case rowDesktopNotifications:
 		m.cfg.DesktopNotifications = !m.cfg.DesktopNotifications
+	case rowOfficeFirst:
+		m.cfg.OfficeFirst = !m.cfg.OfficeFirst
 	case rowTabWidth:
 		widths := []int{2, 4, 8}
 		for i, w := range widths {
@@ -943,6 +946,7 @@ func (m *Model) applyAndPersist() {
 // agentRow is one roster snapshot row for rendering and selection.
 type agentRow struct {
 	id       string
+	role     string
 	model    string
 	runtime  string
 	fallback string // F-180: "claude", "none", or "" (never chosen)
@@ -968,7 +972,7 @@ func (m *Model) agentRows() ([]agentRow, error) {
 	rows := make([]agentRow, 0, len(roster)+len(archived))
 	for _, a := range roster {
 		rows = append(rows, agentRow{
-			id: a.ID, model: a.Model, runtime: a.Runtime,
+			id: a.ID, role: a.Role, model: a.Model, runtime: a.Runtime,
 			fallback: fallbackName(a),
 			tools:    len(a.Tools), archived: archived[a.ID],
 		})
@@ -1733,7 +1737,7 @@ func (m *Model) sectionHints() []string {
 	case secLibrary:
 		sec = []string{"n new role", "p persona", "e edit", "x delete", "v card"}
 	case secAutopilots:
-		sec = []string{"n new", "t rituals", "e arm/pause", "r run now", "c task cards", "o last run", "x remove"}
+		sec = []string{"n new", "i initiative on/off", "t rituals", "e arm/pause", "r run now", "c task cards", "o last run", "x remove"}
 	case secIntegrations:
 		sec = []string{"+ add", "enter sign in", "p paste sign-in address", "g give to bots", "a new bot with it", "d sign out", "x remove", "v config", "h plugin hooks", "R refresh plugins"}
 	case secSecrets:
@@ -1797,6 +1801,7 @@ func (m *Model) configView(w, budget int) []string {
 	add(rowTheme, "theme", m.themeValue())
 	add(rowReducedMotion, "reduced_motion", boolValue(m.cfg.ReducedMotion))
 	add(rowDesktopNotifications, "desktop_notifications", boolValue(m.cfg.DesktopNotifications))
+	add(rowOfficeFirst, "office_first", boolValue(m.cfg.OfficeFirst))
 	head("editor & terminal")
 	add(rowTabWidth, "editor.tab_width", itoa(m.cfg.Editor.TabWidth))
 	add(rowLineNumbers, "editor.line_numbers", boolValue(m.cfg.Editor.LineNumbers))
@@ -2100,7 +2105,7 @@ var settingLabels = map[string]string{
 	"profile.writing.emoji": "emoji in writing", "profile.writing.language": "writing language",
 	"profile.reading.order": "replies start with", "profile.reading.format": "reply format",
 	"profile.reading.detail": "reply detail",
-	"reduced_motion":         "reduce motion", "desktop_notifications": "desktop notifications", "editor.tab_width": "tab width", "editor.line_numbers": "line numbers", "editor.wrap": "wrap long lines", "editor.autosave": "autosave", "editor.blame": "inline blame", "editor.semantic_tokens": "semantic colours", "editor.breadcrumbs": "breadcrumbs", "editor.sticky_scroll": "sticky scroll", "editor.inline_completion": "ghost text", "editor.inlay_hints": "inlay hints", "editor.restore_session": "restore session",
+	"reduced_motion":         "reduce motion", "desktop_notifications": "desktop notifications", "office_first": "open on the office", "editor.tab_width": "tab width", "editor.line_numbers": "line numbers", "editor.wrap": "wrap long lines", "editor.autosave": "autosave", "editor.blame": "inline blame", "editor.semantic_tokens": "semantic colours", "editor.breadcrumbs": "breadcrumbs", "editor.sticky_scroll": "sticky scroll", "editor.inline_completion": "ghost text", "editor.inlay_hints": "inlay hints", "editor.restore_session": "restore session",
 	"terminal.scrollback": "terminal scrollback", "editor.languages": "editor languages",
 	"scopes.read": "may read files", "scopes.write": "may write files", "scopes.exec": "may run commands",
 	"scopes.network": "may use the network", "scopes.git": "may use git", "scopes.push": "may push",
