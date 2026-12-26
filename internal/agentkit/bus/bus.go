@@ -81,6 +81,10 @@ func ChannelLabel(ch string) string {
 // IsDM reports whether ch is a direct-message channel.
 func IsDM(ch string) bool { return strings.HasPrefix(ch, "dm:") }
 
+// MayRead reports whether agent may read ch: every group channel, and of
+// the direct messages only its own chat with the human (ADR-0058).
+func MayRead(agent, ch string) bool { return !IsDM(ch) || ch == "dm:"+agent }
+
 var nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 
 // ValidChannel reports whether name is addressable: "#slug" for channels

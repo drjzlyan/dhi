@@ -20,10 +20,10 @@ Status: done (session 78) · sandbox, dhitools · ADR-0056 · builds on F-071, F
 - [x] Links out of the workspace refused for read, list, glob, write, patch, ideation files and the
       editor tools
 - [x] The live test passes on Linux (Docker)
-- [ ] It runs in Linux CI instead of skipping (tick once the Ubuntu job has passed)
+- [x] It runs in Linux CI instead of skipping
 
 ## Known limits
-- Direct messages stay readable with `channel_read`; `.dhi/tmp/<agent>` stays shared.
+- `.dhi/tmp/<agent>` stays shared. Direct messages are closed since F-216.
 - Agents on the same CLI share its own session files (such as `~/.claude`).
 - Nothing is hidden when the sandbox is off.
 - A link in a repo that points outside the workspace is refused even if you made it on purpose.

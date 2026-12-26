@@ -170,7 +170,8 @@ func (r *Runtime) agentEntry(id string) (*entry, bool) {
 
 // handoffBrief gives an agent woken by another agent the hander's working
 // state on this work — goal, plan, verify verdict, last outcome — instead
-// of making it reconstruct that from prose.
+// of making it reconstruct that from prose. Work that ran in the hander's
+// private chat passes on its plan and checks, not what was said there.
 func (r *Runtime) handoffBrief(agentID string, trigger bus.Message) string {
 	from := trigger.Author
 	if from == agentID || !r.isAgent(from) || r.cfg.Episodes == nil {
@@ -183,7 +184,7 @@ func (r *Runtime) handoffBrief(agentID string, trigger bus.Message) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "\n\nHanded over by @%s. Their working state:", from)
-	if ep.Goal != "" {
+	if ep.Goal != "" && !ep.Private {
 		b.WriteString("\n- goal: " + truncateRunes(ep.Goal, 300))
 	}
 	for _, s := range ep.Plan {
@@ -192,7 +193,7 @@ func (r *Runtime) handoffBrief(agentID string, trigger bus.Message) string {
 	if ep.Verify != "" {
 		fmt.Fprintf(&b, "\n- DHI verify: %s %s", ep.Verify, ep.VerifyCmd)
 	}
-	if ep.LastSummary != "" {
+	if ep.LastSummary != "" && !ep.Private {
 		b.WriteString("\n- their last outcome: " + truncateRunes(ep.LastSummary, 400))
 	}
 	return b.String()

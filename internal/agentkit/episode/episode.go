@@ -31,6 +31,10 @@ type Episode struct {
 	Agent string `json:"agent"`
 	Goal  string `json:"goal"` // the opening request, trimmed
 
+	// Private marks work that ran in the agent's own chat with the human:
+	// Goal and LastSummary quote it, so no other agent sees them (F-216).
+	Private bool `json:"private,omitempty"`
+
 	// CLI is the adapter the session belongs to, Session its id and
 	// Workdir the cwd it ran in: a session resumes only on the same CLI
 	// in the same directory (CLIs key sessions by project dir).
@@ -280,7 +284,7 @@ func (s *Store) SetModel(agent, key, model string) error {
 // context from the summary, and its own spend starts at zero.
 func Forked(src Episode, dstKey string, now time.Time) Episode {
 	return Episode{
-		Key: dstKey, Agent: src.Agent, Goal: src.Goal,
+		Key: dstKey, Agent: src.Agent, Goal: src.Goal, Private: src.Private,
 		Turns: src.Turns, LastStatus: src.LastStatus, LastSummary: src.LastSummary,
 		Summary:    src.Summary, // SummaryUpTo is not carried: the fork's thread has its own messages
 		Plan:       append([]PlanStep(nil), src.Plan...),

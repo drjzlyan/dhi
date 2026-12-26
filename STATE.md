@@ -1,12 +1,19 @@
 # STATE — current position
 
+### Session 79 (F-216; branch `private-chats`)
+
+- The user decided: an agent reads group chats and its own direct messages, never another agent's. `bus.MayRead` is the rule; any new way to show chat text to an agent must ask it.
+- All of `.dhi/channels`, `exports` and `traces` is hidden from children, so `channel_read` is the only way in. It takes a `thread` now. `episode.Private` keeps a private chat's words out of hand-offs.
+- Found, not fixed: a PR opened from a direct message posts its review request in that chat, where `targets` wakes nobody, so no reviewer agent looks at it. It should be asked in a group channel.
+- Next: agents suggest tools to install; then "your virtual office" in the README with new recordings.
+
 ### Session 78 (F-214, F-215; branch `private-memory`)
 
 - PR #44 is merged. `workspace.PrivatePaths` lists what no child may read; add only paths git ignores. `guardWorkspace` applies it, `Workspace.Private` is the check for tools that run inside DHI.
 - `dhitools.resolveVPath` returns a `sandbox.Spot`. New file tools must read and write through it, never by name.
 - F-215: `gitcore.SettingsPaths` (read-only) and `PinnedPaths` (cannot be swapped) go through `guardWorkspace`. Tested by `TestChildrenCannotReadAgentMemory`; run it on Linux too (`DHI_LIVE_BWRAP=1`, as a non-root user). Sandbox rules go through `sandbox.WithReal` (both names of a linked path).
 - CI on Linux now allows user namespaces and sets `DHI_LIVE_BWRAP=1`, so the live bubblewrap tests run or fail.
-- The user asked for a patch release, v0.7.1, with this fix and everything on `main`. It fixes flaws v0.7.0 has, so the pull request, the tag and the advisory go out together.
+- v0.7.1 is released (2026-12-26, PR #46): F-214, F-215 and everything merged since v0.7.0. Advisory: GHSA-wpg5-7xm2-h2xc. `release.yml` updated the Homebrew tap by itself for the first time.
 - Release gotcha: `release.yml` needs a macOS runner; when GitHub has none, rerun the failed job.
 - Next: agents suggest tools to install; then "your virtual office" in the README with new recordings.
 
