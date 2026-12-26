@@ -93,9 +93,9 @@ func Audit(in Input) Decision {
 	// 3. Sandbox: hard requirement in auto mode; explicit off is the
 	// user's choice and is labeled, never implied.
 	rw := make([]string, 0, len(members)+3)
-	rw = append(rw, members...)
+	rw = append(rw, sandbox.WithReal(members...)...)
 	if ws != nil {
-		rw = append(rw, filepath.Join(ws.Root, workspace.DHIDir))
+		rw = append(rw, sandbox.WithReal(filepath.Join(ws.Root, workspace.DHIDir))...)
 		// A user-chosen worktree location must be writable by the sandbox,
 		// so it is resolved and created here, before the profile is built.
 		home := in.Home

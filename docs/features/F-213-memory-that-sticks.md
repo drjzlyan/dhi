@@ -32,6 +32,5 @@ Status: done (session 77) · lessons, runtime · builds on F-068, F-078, F-192
 - [x] Finished work older than 30 days is still found by recall
 
 ## Known limits
-- The sandbox gives every agent the whole `.dhi` folder, so an agent's own file tools can open another's
-  memory and run files. Seen in the live run; it was so before. Closing it is its own item (ROADMAP).
+- Agents' own file tools could open each other's memory files; closed by F-214.
 - A remembered sentence is found by its opening words, in English.

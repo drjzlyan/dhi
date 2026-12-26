@@ -37,20 +37,28 @@ func WritePushGuard(path string) error {
 // PushGuardEnv adds the guard to env as a config-defined pre-push hook
 // via GIT_CONFIG_COUNT/KEY/VALUE, after any entries already there.
 func PushGuardEnv(env []string, script string) []string {
+	return configEnv(env,
+		// Tracking is written to .git/config, which agents cannot write; without
+		// this, `git switch -c x origin/main` ends in an error.
+		"branch.autoSetupMerge", "false",
+		"hook.dhi-default-branch.event", "pre-push",
+		"hook.dhi-default-branch.command", script)
+}
+
+// configEnv adds git settings (key, value, …) to env, after any there.
+func configEnv(env []string, kv ...string) []string {
 	n := 0
-	out := make([]string, 0, len(env)+5)
-	for _, kv := range env {
-		if v, ok := strings.CutPrefix(kv, "GIT_CONFIG_COUNT="); ok {
+	out := make([]string, 0, len(env)+len(kv)+1)
+	for _, e := range env {
+		if v, ok := strings.CutPrefix(e, "GIT_CONFIG_COUNT="); ok {
 			n, _ = strconv.Atoi(v)
 			continue
 		}
-		out = append(out, kv)
+		out = append(out, e)
 	}
-	add := func(k, v string) {
-		out = append(out, "GIT_CONFIG_KEY_"+strconv.Itoa(n)+"="+k, "GIT_CONFIG_VALUE_"+strconv.Itoa(n)+"="+v)
+	for ; len(kv) > 1; kv = kv[2:] {
+		out = append(out, "GIT_CONFIG_KEY_"+strconv.Itoa(n)+"="+kv[0], "GIT_CONFIG_VALUE_"+strconv.Itoa(n)+"="+kv[1])
 		n++
 	}
-	add("hook.dhi-default-branch.event", "pre-push")
-	add("hook.dhi-default-branch.command", script)
 	return append(out, "GIT_CONFIG_COUNT="+strconv.Itoa(n))
 }

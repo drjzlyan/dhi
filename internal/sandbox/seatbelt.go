@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -23,6 +24,8 @@ type Seatbelt struct {
 	allowNetwork bool
 	guard        []string // write-denied subtrees inside rw (Guarded)
 	reopen       []string // writable again inside a guard
+	hide         []string // neither readable nor writable (Hider)
+	pin          func() []string
 }
 
 // seatbeltSystemDirs are read/exec allows every macOS process needs
@@ -47,17 +50,45 @@ func NewSeatbeltNetwork(bin string, rw, ro []string, allowNetwork bool) (*Seatbe
 	if bin == "" {
 		return nil, fmt.Errorf("sandbox: seatbelt: empty binary path")
 	}
-	return newSeatbelt(bin, rw, ro, allowNetwork, nil, nil)
+	return newSeatbelt(bin, rw, ro, allowNetwork, nil, nil, nil)
 }
 
-func newSeatbelt(bin string, rw, ro []string, allowNetwork bool, guard, reopen []string) (*Seatbelt, error) {
-	p, err := seatbeltProfile(rw, ro, allowNetwork, guard, reopen)
+func newSeatbelt(bin string, rw, ro []string, allowNetwork bool, guard, reopen, hide []string) (*Seatbelt, error) {
+	return Seatbelt{bin: bin, rw: rw, ro: ro, allowNetwork: allowNetwork, guard: guard, reopen: reopen, hide: hide}.build()
+}
+
+// build copies s with its profile generated, so a changed copy never
+// carries another's rules.
+func (s Seatbelt) build() (*Seatbelt, error) {
+	p, err := seatbeltProfile(s.rw, s.ro, s.allowNetwork, s.guard, s.reopen, s.hide)
 	if err != nil {
 		return nil, err
 	}
-	return &Seatbelt{bin: bin, profile: p, rw: append([]string(nil), rw...),
-		ro: append([]string(nil), ro...), allowNetwork: allowNetwork,
-		guard: append([]string(nil), guard...), reopen: append([]string(nil), reopen...)}, nil
+	s.profile = p
+	s.rw, s.ro, s.guard = slices.Clone(s.rw), slices.Clone(s.ro), slices.Clone(s.guard)
+	s.reopen, s.hide = slices.Clone(s.reopen), slices.Clone(s.hide)
+	return &s, nil
+}
+
+// command puts argv behind the profile and the paths pinned right now.
+func (s *Seatbelt) command(profile string, argv []string) []string {
+	if s.pin != nil {
+		if ps := s.pin(); len(ps) > 0 {
+			var b strings.Builder
+			for _, p := range ps {
+				b.WriteString(" (literal " + sbplQuote(p) + ")")
+			}
+			profile += "(deny file-write*" + b.String() + ")\n"
+		}
+	}
+	return append([]string{s.bin, "-p", profile, "--"}, argv...)
+}
+
+// WithPinned implements Pinner.
+func (s *Seatbelt) WithPinned(list func() []string) (Sandbox, error) {
+	c := *s
+	c.pin = list
+	return c.build()
 }
 
 // WrapNetwork implements NetworkPolicy: it re-generates the profile
@@ -66,13 +97,11 @@ func (s *Seatbelt) WrapNetwork(argv []string, allow bool) ([]string, error) {
 	if len(argv) == 0 {
 		return nil, fmt.Errorf("sandbox: empty argv")
 	}
-	p, err := seatbeltProfile(s.rw, s.ro, allow, s.guard, s.reopen)
+	p, err := seatbeltProfile(s.rw, s.ro, allow, s.guard, s.reopen, s.hide)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]string, 0, len(argv)+4)
-	out = append(out, s.bin, "-p", p, "--")
-	return append(out, argv...), nil
+	return s.command(p, argv), nil
 }
 
 // WithExtraRoots implements RootExtender: a new Seatbelt whose profile
@@ -95,7 +124,9 @@ func (s *Seatbelt) WithExtraRoots(rw []string) (Sandbox, error) {
 		seen[r] = true
 		merged = append(merged, r)
 	}
-	return newSeatbelt(s.bin, merged, s.ro, s.allowNetwork, s.guard, s.reopen)
+	c := *s
+	c.rw = merged
+	return c.build()
 }
 
 // WithExtraReadOnly implements ReadOnlyExtender.
@@ -103,7 +134,9 @@ func (s *Seatbelt) WithExtraReadOnly(ro []string) (Sandbox, error) {
 	if len(ro) == 0 {
 		return s, nil
 	}
-	return newSeatbelt(s.bin, s.rw, mergeRoots(s.ro, ro), s.allowNetwork, s.guard, s.reopen)
+	c := *s
+	c.ro = mergeRoots(s.ro, ro)
+	return c.build()
 }
 
 // mergeRoots appends the new, non-empty roots not already present.
@@ -126,7 +159,16 @@ func mergeRoots(have, add []string) []string {
 // inside an rw root, except under reopen (SBPL: the last matching rule
 // wins — live-verified).
 func (s *Seatbelt) WithGuarded(guard, reopen []string) (Sandbox, error) {
-	return newSeatbelt(s.bin, s.rw, s.ro, s.allowNetwork, guard, reopen)
+	c := *s
+	c.guard, c.reopen = guard, reopen
+	return c.build()
+}
+
+// WithHidden implements Hider.
+func (s *Seatbelt) WithHidden(paths []string) (Sandbox, error) {
+	c := *s
+	c.hide = paths
+	return c.build()
 }
 
 // Name implements Sandbox.
@@ -137,9 +179,7 @@ func (s *Seatbelt) Wrap(argv []string) ([]string, error) {
 	if len(argv) == 0 {
 		return nil, fmt.Errorf("sandbox: empty argv")
 	}
-	out := make([]string, 0, len(argv)+4)
-	out = append(out, s.bin, "-p", s.profile, "--")
-	return append(out, argv...), nil
+	return s.command(s.profile, argv), nil
 }
 
 // Profile returns the generated SBPL source (exposed for doctor/tests).
@@ -147,7 +187,7 @@ func (s *Seatbelt) Profile() string { return s.profile }
 
 // seatbeltProfile generates the SBPL source. Deny-by-default; every
 // allow is scoped to a registered tree or a system path.
-func seatbeltProfile(rw, ro []string, allowNetwork bool, guard, reopen []string) (string, error) {
+func seatbeltProfile(rw, ro []string, allowNetwork bool, guard, reopen, hide []string) (string, error) {
 	if len(rw) == 0 {
 		return "", fmt.Errorf("sandbox: seatbelt: no rw roots")
 	}
@@ -232,6 +272,16 @@ func seatbeltProfile(rw, ro []string, allowNetwork bool, guard, reopen []string)
 		if d != "" {
 			b.WriteString(`(deny file-read* file-write* (subpath ` + sbplQuote(d) + `))` + "\n")
 		}
+	}
+	// Hidden paths come last, after the broad read above: the last matching
+	// rule wins. Their names stay visible, so a walk over the workspace
+	// reports one refused folder instead of failing on a stat.
+	for _, h := range hide {
+		m := `(subpath ` + sbplQuote(h) + `)`
+		if strings.Contains(h, "*") {
+			m = `(regex #"^` + strings.ReplaceAll(regexp.QuoteMeta(h), `\*`, `[^/]+`) + `(/|$)")`
+		}
+		b.WriteString("(deny file-read* file-write* " + m + ")\n(allow file-read-metadata " + m + ")\n")
 	}
 	return b.String(), nil
 }

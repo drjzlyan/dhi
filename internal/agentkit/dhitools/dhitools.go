@@ -167,16 +167,21 @@ func (d Deps) envelopeCovers(name string, decoded any) bool {
 		// Forged tools run their steps in Workdir, like run.
 		return filepath.Clean(d.Workdir) == filepath.Clean(d.Envelope)
 	}
+	// Write targets are real paths; the envelope may be reached by a link.
+	area := d.Envelope
+	if r, err := filepath.EvalSymlinks(area); err == nil {
+		area = r
+	}
 	switch name {
 	case "run", "git_commit":
 		// Both act in Workdir; the runtime sets it to the envelope.
 		return filepath.Clean(d.Workdir) == filepath.Clean(d.Envelope)
 	case "write":
 		p, ok := decoded.(writePlan)
-		return ok && within(d.Envelope, p.abs)
+		return ok && within(area, p.at.Abs())
 	case "patch":
 		p, ok := decoded.(patchPlan)
-		return ok && within(d.Envelope, p.abs)
+		return ok && within(area, p.at.Abs())
 	case "task_comment", "task_status":
 		return d.EnvelopeTask != "" && slugOf(decoded) == d.EnvelopeTask
 	}
@@ -985,6 +990,9 @@ func (d Deps) searchTools() []tool {
 			var b strings.Builder
 			n := 0
 			for h := range hits {
+				if d.WS.Private(h.Path) {
+					continue
+				}
 				if n >= 30 {
 					fmt.Fprintf(&b, "(more hits omitted)\n")
 					break

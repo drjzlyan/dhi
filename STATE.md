@@ -1,5 +1,15 @@
 # STATE — current position
 
+### Session 78 (F-214, F-215; branch `private-memory`)
+
+- PR #44 is merged. `workspace.PrivatePaths` lists what no child may read; add only paths git ignores. `guardWorkspace` applies it, `Workspace.Private` is the check for tools that run inside DHI.
+- `dhitools.resolveVPath` returns a `sandbox.Spot`. New file tools must read and write through it, never by name.
+- F-215: `gitcore.SettingsPaths` (read-only) and `PinnedPaths` (cannot be swapped) go through `guardWorkspace`. Tested by `TestChildrenCannotReadAgentMemory`; run it on Linux too (`DHI_LIVE_BWRAP=1`, as a non-root user). Sandbox rules go through `sandbox.WithReal` (both names of a linked path).
+- CI on Linux now allows user namespaces and sets `DHI_LIVE_BWRAP=1`, so the live bubblewrap tests run or fail.
+- The user asked for a patch release, v0.7.1, with this fix and everything on `main`. It fixes flaws v0.7.0 has, so the pull request, the tag and the advisory go out together.
+- Release gotcha: `release.yml` needs a macOS runner; when GitHub has none, rerun the failed job.
+- Next: agents suggest tools to install; then "your virtual office" in the README with new recordings.
+
 ### Session 77 (F-212, F-213; branch `personality`)
 
 - `behavior.Self` opens every prompt; it must not name an engine or model (`TestPromptGoldens`). What depends on who asks (`humourBlock`) or changes (`recordBlock`) sits after the cached sections.
@@ -7,7 +17,7 @@
 - `starter.Voices` deals personas; a new built-in card must join `allPersonas` (a test checks).
 - `lessons.Remember` finds "remember that…"; `SourceHuman` lessons merge only on the same words, never fade, and the six newest ride every turn. Messages DHI posts in the human's name carry `bus.KindAuto`; use `bus.Typed` to ask whether a person wrote one.
 - Voices with a real model: `DHI_EVAL=1 DHI_EVAL_MODEL=sonnet go test ./internal/evals -run TestLiveVoices -v` (30 s, read-only). The runtime needs `CLIEnv: os.Environ()` or claude says it is not logged in.
-- Open: tool suggestions; the sandbox lets an agent's file tools read other agents' `.dhi` files.
+- Open: tool suggestions.
 
 ### Session 76 (F-207, F-208; PR #40 `official-integrations`, branch `office` on top of it)
 

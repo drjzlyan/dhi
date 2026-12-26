@@ -79,6 +79,38 @@ func (j *Jail) Root(path string) (root string, rel string, ok bool) {
 	return "", "", false
 }
 
+// Narrowest is Root for nested roots: the deepest one holding path.
+func (j *Jail) Narrowest(path string) (root, rel string, ok bool) {
+	resolved, valid := j.resolve(path)
+	if !valid {
+		return "", "", false
+	}
+	for _, r := range j.roots {
+		if within(r, resolved) && len(r) > len(root) {
+			root, ok = r, true
+		}
+	}
+	if !ok {
+		return "", "", false
+	}
+	rel, err := filepath.Rel(root, resolved)
+	return root, rel, err == nil
+}
+
+// WithReal returns each path, followed by the real one where a link leads
+// elsewhere. Seatbelt matches real paths and bubblewrap binds a path as
+// named, so every rule about a path must name both.
+func WithReal(paths ...string) []string {
+	var out []string
+	for _, p := range paths {
+		out = append(out, p)
+		if r, err := filepath.EvalSymlinks(p); err == nil && r != p {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // resolve cleans and symlink-resolves path as far as it exists.
 func (j *Jail) resolve(path string) (string, bool) {
 	if !filepath.IsAbs(path) {
@@ -98,6 +130,9 @@ func (j *Jail) resolve(path string) (string, bool) {
 				rest = string(os.PathSeparator) + suffix
 			}
 			return filepath.Clean(resolved + rest), true
+		}
+		if fi, lerr := os.Lstat(prefix); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+			return "", false // a link to nothing: a write would create its target
 		}
 		parent := filepath.Dir(prefix)
 		if parent == prefix {

@@ -28,10 +28,15 @@ type diskStamp struct {
 	size  int64
 	mtime time.Time
 	sum   [sha256.Size]byte
+	// fresh: written so shortly before it was read that a later write may
+	// carry the same time (Linux clocks files in steps of milliseconds).
+	// Size and time then prove nothing; git treats its index the same way.
+	fresh bool
 }
 
 func stampData(fi os.FileInfo, data []byte) diskStamp {
-	return diskStamp{ok: true, size: fi.Size(), mtime: fi.ModTime(), sum: sha256.Sum256(data)}
+	return diskStamp{ok: true, size: fi.Size(), mtime: fi.ModTime(), sum: sha256.Sum256(data),
+		fresh: time.Since(fi.ModTime()).Abs() < time.Second}
 }
 
 // readStamp reads path's current stamp; a missing file is !ok, no error.
@@ -119,7 +124,7 @@ func writeAtomic(path string, data []byte) error {
 
 // ChangedOnDisk reports that the buffer's file no longer holds what the
 // buffer last read or wrote. Cheap when nothing moved (size and mtime);
-// it hashes only when they differ. A buffer never read from disk, or a
+// it hashes only when they differ or the file was just written. A buffer never read from disk, or a
 // file that cannot be read, reports false.
 func (b *Buffer) ChangedOnDisk() bool {
 	if b.diskPath == "" || !b.disk.ok {
@@ -129,11 +134,18 @@ func (b *Buffer) ChangedOnDisk() bool {
 	if err != nil {
 		return errors.Is(err, os.ErrNotExist)
 	}
-	if fi.Size() == b.disk.size && fi.ModTime().Equal(b.disk.mtime) {
+	if fi.Size() == b.disk.size && fi.ModTime().Equal(b.disk.mtime) && !b.disk.fresh {
 		return false
 	}
 	cur, _, err := readStamp(b.diskPath)
-	return err == nil && cur.sum != b.disk.sum
+	if err != nil {
+		return false
+	}
+	if cur.sum != b.disk.sum {
+		return true
+	}
+	b.disk = cur // the same content: the next check is cheap again
+	return false
 }
 
 // conflict is the save-time check: the file's content differs from the

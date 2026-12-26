@@ -759,6 +759,11 @@ func (r *Runtime) buildEntry(m *manifest.Agent, jailRoots []string) (*entry, err
 		m = assign.Effective(m, r.cfg.AllBots())
 	}
 	e := &entry{m: m, guard: guard, cli: c, cliPath: path, primaryMissing: missing}
+	if r.cfg.WS != nil {
+		// Made now, not after the first run: bubblewrap hides only the run
+		// logs that have a folder when another agent starts (ADR-0056).
+		_ = os.MkdirAll(filepath.Join(r.cfg.WS.Root, workspace.DirAgents, m.ID, "runs"), 0o755)
+	}
 	if missing != "" {
 		pc, _ := r.cfg.CLIs.Get(missing)
 		e.primary = pc
