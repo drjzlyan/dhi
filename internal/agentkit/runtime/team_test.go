@@ -192,6 +192,45 @@ func TestPROpenedAsksReviewer(t *testing.T) {
 	}
 }
 
+// A PR opened from a private chat is reviewed in a group channel: the
+// reviewer runs, on the card, and nothing said in private goes along.
+func TestPROpenedInAPrivateChatIsReviewed(t *testing.T) {
+	for _, c := range []struct{ team, ch string }{{"core", "#core"}, {"", "#general"}} {
+		t.Run(c.ch, func(t *testing.T) {
+			h, st := teamHarness(t)
+			dm := mustPost(t, h, bus.Message{Channel: "dm:dev", Author: bus.Human, Text: "PRIVATEASK"})
+			if err := st.Create("billing", "Billing", "dev", c.team); err != nil {
+				t.Fatal(err)
+			}
+			_ = st.BindThread("billing", "dm:dev", dm.ID)
+			h.rt.prOpened(context.Background(), "dev", dm)("billing", []string{"api: PR #7"})
+			h.rt.WaitBackground()
+			ask := hasPrefix(h.bus.History(c.ch, 0), "@rev please review the PR for task billing (api: PR #7)")
+			if ask == nil {
+				t.Fatalf("no review request in %s: %+v", c.ch, h.bus.History(c.ch, 0))
+			}
+			ran := false
+			for _, m := range h.bus.All(c.ch) {
+				ran = ran || m.Author == "rev" && m.Kind == bus.KindReply
+				if strings.Contains(m.Text, "PRIVATE") {
+					t.Errorf("private words in %s: %s", c.ch, m.Text)
+				}
+			}
+			if !ran {
+				t.Error("the reviewer did not run")
+			}
+			for _, ref := range []tasks.ThreadRef{{Channel: c.ch, ID: ask.ID}, {Channel: "dm:dev", ID: dm.ID}} {
+				if got, ok := st.FindByThread(ref.Channel, ref.ID); !ok || got.Slug != "billing" {
+					t.Errorf("%+v is not on the card", ref)
+				}
+			}
+			if hasPrefix(h.bus.All("dm:dev"), "asked @rev") == nil {
+				t.Errorf("the private chat does not say where the review is: %+v", h.bus.All("dm:dev"))
+			}
+		})
+	}
+}
+
 // The watcher and a turn's end may release at once: one brief, not two.
 func TestReleaseReadyConcurrentOnce(t *testing.T) {
 	h, st := teamHarness(t)

@@ -231,7 +231,9 @@ func (r *Runtime) reviewerFor(author string, t tasks.Task) string {
 
 // prOpened asks a reviewer agent to review the PR in the card's thread
 // before the human does (F-071). Its findings land in the same thread,
-// where the author's next turn reads them — and learns from them.
+// where the author's next turn reads them — and learns from them. A card
+// worked on in a direct message is reviewed in a group channel: only the
+// author is ever woken in its own chat, and that chat is private (F-216).
 func (r *Runtime) prOpened(ctx context.Context, author string, trigger bus.Message) func(string, []string) {
 	return func(slug string, opened []string) {
 		t, ok := r.cfg.Tasks.Get(slug)
@@ -242,14 +244,31 @@ func (r *Runtime) prOpened(ctx context.Context, author string, trigger bus.Messa
 		if rev == "" {
 			return
 		}
+		ch, thread := trigger.Channel, bus.ThreadOf(trigger)
+		if bus.IsDM(ch) {
+			ch, thread = GeneralChannel, 0
+			if t.Team != "" {
+				ch = "#" + t.Team
+			}
+		}
 		posted, err := r.cfg.Bus.Post(bus.Message{
-			Channel: trigger.Channel, Thread: bus.ThreadOf(trigger), Author: author,
+			Channel: ch, Thread: thread, Author: author,
 			Text: fmt.Sprintf("@%s please review the PR for task %s (%s) before it goes to the human. "+
 				"Reply to @%s with concrete findings (file:line), or tell @%s it is ready.", rev, slug, strings.Join(opened, "; "), author, author),
 		})
-		if err == nil {
-			r.goHandle(context.WithoutCancel(ctx), posted)
+		if err != nil {
+			r.alert(trigger, author, fmt.Sprintf("could not ask @%s to review the PR for task %s: %v", rev, slug, err))
+			return
 		}
+		if ch != trigger.Channel {
+			// Both agents work on the card there, in its worktree.
+			if err := r.cfg.Tasks.JoinThread(slug, ch, posted.ID); err != nil {
+				r.alert(trigger, author, fmt.Sprintf("could not link the review of task %s to its card: %v", slug, err))
+				return
+			}
+			r.notice(trigger, author, fmt.Sprintf("asked @%s to review the PR in %s", rev, ch))
+		}
+		r.goHandle(context.WithoutCancel(ctx), posted)
 	}
 }
 
