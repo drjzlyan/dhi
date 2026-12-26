@@ -32,7 +32,13 @@ jobs:
 
       - name: Bubblewrap for the live sandbox tests (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends bubblewrap
+        # Ubuntu forbids unprivileged user namespaces by default, and the live
+        # tests then skip. DHI_LIVE_BWRAP=1 makes "cannot run" a failure.
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --ro-bind / / true
+          echo DHI_LIVE_BWRAP=1 >> "$GITHUB_ENV"
 
       - name: Vet
         run: go vet ./...

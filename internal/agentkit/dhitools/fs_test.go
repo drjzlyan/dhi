@@ -10,6 +10,7 @@ import (
 
 	"github.com/drjzlyan/dhi/internal/conventions"
 	"github.com/drjzlyan/dhi/internal/mcp"
+	"github.com/drjzlyan/dhi/internal/search"
 	"github.com/drjzlyan/dhi/internal/workspace"
 )
 
@@ -326,5 +327,78 @@ func TestWriteAddsTheCopyrightHeaderToNewFilesOnly(t *testing.T) {
 	resolve(t)
 	if got, _ := os.ReadFile(filepath.Join(api, "other.go")); string(got) != "package api\n" {
 		t.Fatalf("disabled setting still added a header: %q", got)
+	}
+}
+
+// These tools run in DHI, outside the sandbox: a link must not lead them out
+// of the workspace, and an agent's memory is not a file to read (F-214).
+func TestFSToolsStayInTheWorkspace(t *testing.T) {
+	f, m := newFixture(t, "read", "list", "glob", "write", "patch",
+		"editor_open", "editor_reveal", "editor_propose_edit", "editor_apply_edit", "lsp_hover")
+	dir := memberDir(t, f.ws, "api")
+	outside := t.TempDir()
+	writeFile(t, outside, "id_rsa", "KEY")
+	writeFile(t, dir, "real.txt", "fine")
+	private := filepath.Join(f.ws.Root, ".dhi", "memory", "agents", "bo")
+	if err := os.MkdirAll(private, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, private, "notes.md", "BOSECRET")
+	for name, to := range map[string]string{
+		"key": filepath.Join(outside, "id_rsa"), "out": outside, "new": filepath.Join(outside, "new"),
+		"mem": private, "inside": filepath.Join(dir, "real.txt"),
+	} {
+		if err := os.Symlink(to, filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := Deps{Agent: m, WS: f.ws, Approvals: f.approvals, Editor: &fakeEditor{}}.Handler()
+	for _, c := range [][2]string{
+		{"read", `{"path":"api/key"}`}, {"read", `{"path":"api/out/id_rsa"}`}, {"list", `{"path":"api/out"}`},
+		{"read", `{"path":"api/mem/notes.md"}`}, {"read", `{"path":".dhi/memory/agents/bo/notes.md"}`},
+		{"list", `{"path":".dhi/memory/agents"}`},
+		{"write", `{"path":"api/new","content":"x"}`}, {"write", `{"path":"api/key","content":"x"}`},
+		{"patch", `{"path":"api/key","old":"KEY","new":"x"}`},
+		{"editor_open", `{"paths":["api/real.txt","api/key"]}`}, {"editor_reveal", `{"path":"api/key"}`},
+		{"editor_propose_edit", `{"path":"api/key","old":"KEY","new":"x"}`},
+		{"editor_apply_edit", `{"path":"api/key","old":"KEY","new":"x"}`},
+		{"lsp_hover", `{"path":"api/key","line":0,"col":0}`},
+	} {
+		if out, isErr := call(h, t, c[0], c[1]); !isErr {
+			t.Errorf("%s %s went through: %s", c[0], c[1], out)
+		}
+	}
+	if out, isErr := call(h, t, "read", `{"path":"api/inside"}`); isErr || out != "fine" {
+		t.Errorf("a link inside the workspace must work: %q", out)
+	}
+	if out, _ := call(h, t, "glob", `{"pattern":"*/*"}`); strings.Contains(out, "id_rsa") || strings.Contains(out, "notes.md") {
+		t.Errorf("glob listed %s", out)
+	}
+	if _, err := os.Stat(filepath.Join(outside, "new")); err == nil {
+		t.Error("a file was made outside the workspace")
+	}
+}
+
+type fixedHits []search.Hit
+
+func (h fixedHits) Search(context.Context, string, []string) (<-chan search.Hit, error) {
+	ch := make(chan search.Hit, len(h))
+	for _, x := range h {
+		ch <- x
+	}
+	close(ch)
+	return ch, nil
+}
+
+func TestSearchLeavesOutAgentMemory(t *testing.T) {
+	f, m := newFixture(t, "workspace_search")
+	dhi := filepath.Join(f.ws.Root, ".dhi")
+	h := Deps{Agent: m, WS: f.ws, Approvals: f.approvals, Search: fixedHits{
+		{Path: filepath.Join(dhi, "memory", "agents", "bo", "notes.md"), Line: 1, Text: "BOSECRET"},
+		{Path: filepath.Join(dhi, "project.toml"), Line: 2, Text: "shared"},
+	}}.Handler()
+	out, isErr := call(h, t, "workspace_search", `{"query":"x"}`)
+	if isErr || strings.Contains(out, "BOSECRET") || !strings.Contains(out, "shared") {
+		t.Fatalf("search answered %q", out)
 	}
 }

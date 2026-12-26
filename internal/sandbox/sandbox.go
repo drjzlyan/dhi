@@ -54,6 +54,26 @@ type Guarder interface {
 	WithGuarded(guard, reopen []string) (Sandbox, error)
 }
 
+// Hider is implemented by adapters that can make paths unreadable and
+// unwritable, whatever else the profile allows (ADR-0056). "*" in a path
+// stands for one path element.
+type Hider interface {
+	WithHidden(paths []string) (Sandbox, error)
+}
+
+// Refuse is a Sandbox that starts nothing: a boundary that could not be
+// built must not turn into a wider one (ADR-0011).
+type Refuse struct{ Err error }
+
+// Name implements Sandbox.
+func (Refuse) Name() string { return "refuse" }
+
+// Wrap implements Sandbox.
+func (r Refuse) Wrap([]string) ([]string, error) { return nil, r.Err }
+
+// WrapNetwork implements NetworkPolicy.
+func (r Refuse) WrapNetwork([]string, bool) ([]string, error) { return nil, r.Err }
+
 // Wrap implements Sandbox by returning argv unchanged.
 func (Noop) Wrap(argv []string) ([]string, error) {
 	if len(argv) == 0 {

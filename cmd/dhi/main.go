@@ -1588,33 +1588,51 @@ func guardWorkspace(sb sandbox.Sandbox, ws *workspace.Workspace) sandbox.Sandbox
 	if !ok || ws == nil {
 		return sb
 	}
-	dhi := filepath.Join(ws.Root, workspace.DHIDir)
-	// Task and review worktrees are subdirectories of .dhi/tasks and
-	// .dhi/reviews, beside the card / review files agents must not edit.
-	reopen := []string{
-		filepath.Join(ws.Root, worktrees.TasksDir) + "/*",
-		filepath.Join(ws.Root, worktrees.ReviewsDir) + "/*",
-		filepath.Join(dhi, "sessions"),
-		filepath.Join(ws.Root, workspace.DirTmp),   // private TMPDIRs (F-086)
-		filepath.Join(ws.Root, workspace.DirCache), // tool caches the user does not have (F-113)
+	var guard, reopen, hide []string
+	// DHI may be opened through a link: the rules cover both names.
+	for _, root := range sandbox.WithReal(ws.Root) {
+		dhi := filepath.Join(root, workspace.DHIDir)
+		guard = append(guard, dhi)
+		// Task and review worktrees are subdirectories of .dhi/tasks and
+		// .dhi/reviews, beside the card / review files agents must not edit.
+		reopen = append(reopen,
+			filepath.Join(root, worktrees.TasksDir)+"/*",
+			filepath.Join(root, worktrees.ReviewsDir)+"/*",
+			filepath.Join(dhi, "sessions"),
+			filepath.Join(root, workspace.DirTmp),   // private TMPDIRs (F-086)
+			filepath.Join(root, workspace.DirCache), // tool caches the user does not have (F-113)
+		)
+		hide = append(hide, workspace.PrivatePaths(root)...)
 	}
-	for _, d := range reopen {
-		_ = os.MkdirAll(strings.TrimSuffix(d, "/*"), 0o755) // bubblewrap binds only existing paths
+	for _, d := range append(append([]string(nil), reopen...), hide...) {
+		if d = strings.TrimSuffix(d, "/*"); !strings.Contains(d, "*") {
+			_ = os.MkdirAll(d, 0o755) // bubblewrap mounts only over existing folders
+		}
 	}
-	guard := []string{dhi}
 	// F-086: the default branch moves only through DHI or you. An agent's
 	// own `git commit` on main fails, so work lands on a task branch.
 	// bubblewrap guards only ref files that exist: a packed-only default
 	// branch gets a loose copy from the default-ref repair, after a yes.
 	for _, m := range ws.Members() {
-		guard = append(guard, gitcore.DefaultBranchRefs(m.Path)...)
+		for _, p := range sandbox.WithReal(m.Path) {
+			guard = append(guard, gitcore.DefaultBranchRefs(p)...)
+		}
 	}
 	guarded, err := g.WithGuarded(guard, reopen)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "dhi: guarding .dhi/:", err)
-		return sb
+		return sandbox.Refuse{Err: fmt.Errorf("guarding .dhi: %w", err)}
 	}
-	return guarded
+	// What agents remember and did is not theirs to read as files, their
+	// own included: DHI's tools hand each agent its own (ADR-0056).
+	h, ok := guarded.(sandbox.Hider)
+	if !ok {
+		return guarded
+	}
+	hidden, err := h.WithHidden(hide)
+	if err != nil {
+		return sandbox.Refuse{Err: fmt.Errorf("hiding agents' memory: %w", err)}
+	}
+	return hidden
 }
 
 // openEpisodes is the read side of the agents' episodes for the board

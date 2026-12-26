@@ -83,7 +83,7 @@ func TestToolHomesAndFencedCredentialWrites(t *testing.T) {
 		t.Fatalf("tool homes = %v", got)
 	}
 	t.Setenv("HOME", home)
-	p, err := seatbeltProfile([]string{filepath.Join(home, ".cargo")}, nil, true, nil, nil)
+	p, err := seatbeltProfile([]string{filepath.Join(home, ".cargo")}, nil, true, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -167,3 +167,30 @@ func TestProposeSessionRecordsPending(t *testing.T) {
 		t.Fatal("proposed a breakout under a missing parent")
 	}
 }
+
+// Agents can write in a session folder, so they can plant a link there (F-214).
+func TestIdeationFilesDoNotFollowLinksOut(t *testing.T) {
+	f, m, id, st := ideationFixture(t)
+	key := filepath.Join(t.TempDir(), "id_rsa")
+	if err := os.WriteFile(key, []byte("KEY"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, to := range map[string]string{"key.md": key, "new.md": key + ".new"} {
+		if err := os.Symlink(to, filepath.Join(st.DirFor(id), name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := Deps{Agent: m, WS: f.ws, Sessions: st, Approvals: f.approvals}.Handler()
+	for tool, args := range map[string]string{
+		"ideation_read":   `{"session":"` + id + `","path":"key.md"}`,
+		"artifact_edit":   `{"session":"` + id + `","path":"key.md","content":"x"}`,
+		"artifact_create": `{"session":"` + id + `","path":"new.md","content":"x"}`,
+	} {
+		if out, isErr := call(h, t, tool, args); !isErr || strings.Contains(out, "KEY") {
+			t.Errorf("%s followed the link: %s", tool, out)
+		}
+	}
+	if b, _ := os.ReadFile(key); string(b) != "KEY" {
+		t.Error("the file outside was changed")
+	}
+}

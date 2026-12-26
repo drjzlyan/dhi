@@ -20,6 +20,7 @@ type Bubblewrap struct {
 	allowNetwork bool
 	guard        []string // read-only binds over rw subtrees (Guarded)
 	reopen       []string // writable binds inside a guard
+	hide         []string // empty read-only mounts over private paths (Hider)
 	missing      bool     // bwrap was not installed at launch: look it up per spawn
 }
 
@@ -82,7 +83,7 @@ func (b *Bubblewrap) WithExtraRoots(rw []string) (Sandbox, error) {
 	if err != nil {
 		return nil, err
 	}
-	nb.guard, nb.reopen, nb.missing = b.guard, b.reopen, b.missing
+	nb.guard, nb.reopen, nb.hide, nb.missing = b.guard, b.reopen, b.hide, b.missing
 	return nb, nil
 }
 
@@ -93,6 +94,32 @@ func (b *Bubblewrap) WithGuarded(guard, reopen []string) (Sandbox, error) {
 	nb := *b
 	nb.guard, nb.reopen = append([]string(nil), guard...), append([]string(nil), reopen...)
 	return &nb, nil
+}
+
+// WithHidden implements Hider: an empty read-only mount covers each path
+// that exists when the command starts.
+func (b *Bubblewrap) WithHidden(paths []string) (Sandbox, error) {
+	nb := *b
+	nb.hide = append([]string(nil), paths...)
+	return &nb, nil
+}
+
+// hideArgs mount the empty folders. Read-only, so a write fails instead of
+// landing in a throwaway one.
+func (b *Bubblewrap) hideArgs() []string {
+	var out []string
+	for _, h := range b.hide {
+		paths := []string{h}
+		if strings.Contains(h, "*") {
+			paths, _ = filepath.Glob(h)
+		}
+		for _, p := range paths {
+			if fi, err := os.Stat(p); err == nil && fi.IsDir() {
+				out = append(out, "--tmpfs", p, "--remount-ro", p)
+			}
+		}
+	}
+	return out
 }
 
 // guardArgs are the bind flags for the guarded subtrees.
@@ -170,6 +197,7 @@ func (b *Bubblewrap) args(argv []string, allowNetwork bool) ([]string, error) {
 	}
 	out = append(out, b.guardArgs()...)
 	out = append(out, b.credentialMasks()...)
+	out = append(out, b.hideArgs()...)
 	// The namespace's own root is a tmpfs holding the mount points: left
 	// writable, a write to ~/.bashrc "succeeded" into a throwaway file
 	// (live, M36 Linux). Read-only, it fails with EROFS and the agent gets

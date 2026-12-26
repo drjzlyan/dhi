@@ -23,7 +23,8 @@ func (r recordGuard) WithGuarded(guard, reopen []string) (sandbox.Sandbox, error
 // Tool caches are pointed at .dhi/cache (F-113), so agents must be able to
 // write there; the rest of .dhi/ stays read-only (F-205).
 func TestGuardOpensTheToolCache(t *testing.T) {
-	ws := &workspace.Workspace{Root: t.TempDir()}
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	ws := &workspace.Workspace{Root: root}
 	var guard, reopen []string
 	guardWorkspace(recordGuard{guard: &guard, reopen: &reopen}, ws)
 	cache := filepath.Join(ws.Root, workspace.DirCache)

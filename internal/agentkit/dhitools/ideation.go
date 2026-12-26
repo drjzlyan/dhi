@@ -192,6 +192,11 @@ func (d Deps) parseArtifact() func(json.RawMessage) (any, error) {
 		if _, err := os.Stat(abs); err != nil {
 			return nil, fmt.Errorf("unknown artifact %q in %s", rel, a.Session)
 		}
+		// Agents can write in the session folders, so a link may sit there.
+		abs, err := d.reachable(rel, abs)
+		if err != nil {
+			return nil, err
+		}
 		return artifactPlan{session: a.Session, rel: rel, abs: abs}, nil
 	}
 }
@@ -219,8 +224,11 @@ func (d Deps) parseArtifactWrite(create bool) func(json.RawMessage) (any, error)
 		if filepath.IsAbs(rel) || strings.Contains(rel, "..") {
 			return nil, fmt.Errorf("path %q must be relative to the session folder", rel)
 		}
-		abs := d.Sessions.ArtifactPath(session, rel)
-		_, err := os.Stat(abs)
+		abs, err := d.reachable(rel, d.Sessions.ArtifactPath(session, rel))
+		if err != nil {
+			return nil, err
+		}
+		_, err = os.Stat(abs)
 		exists := err == nil
 		if create && exists {
 			return nil, fmt.Errorf("artifact %q already exists in %s — use artifact_edit", rel, session)
@@ -235,6 +243,9 @@ func (d Deps) parseArtifactWrite(create bool) func(json.RawMessage) (any, error)
 // writeArtifact persists content, rescans the session (content-hash
 // status reset is Scan's job) and claims authorship when unclaimed.
 func (d Deps) writeArtifact(w artifactWrite) (string, error) {
+	if err := d.unmoved(w.rel, w.abs); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(filepath.Dir(w.abs), 0o755); err != nil {
 		return "", fmt.Errorf("mkdir: %w", err)
 	}

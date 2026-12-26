@@ -23,6 +23,7 @@ type Seatbelt struct {
 	allowNetwork bool
 	guard        []string // write-denied subtrees inside rw (Guarded)
 	reopen       []string // writable again inside a guard
+	hide         []string // neither readable nor writable (Hider)
 }
 
 // seatbeltSystemDirs are read/exec allows every macOS process needs
@@ -47,17 +48,18 @@ func NewSeatbeltNetwork(bin string, rw, ro []string, allowNetwork bool) (*Seatbe
 	if bin == "" {
 		return nil, fmt.Errorf("sandbox: seatbelt: empty binary path")
 	}
-	return newSeatbelt(bin, rw, ro, allowNetwork, nil, nil)
+	return newSeatbelt(bin, rw, ro, allowNetwork, nil, nil, nil)
 }
 
-func newSeatbelt(bin string, rw, ro []string, allowNetwork bool, guard, reopen []string) (*Seatbelt, error) {
-	p, err := seatbeltProfile(rw, ro, allowNetwork, guard, reopen)
+func newSeatbelt(bin string, rw, ro []string, allowNetwork bool, guard, reopen, hide []string) (*Seatbelt, error) {
+	p, err := seatbeltProfile(rw, ro, allowNetwork, guard, reopen, hide)
 	if err != nil {
 		return nil, err
 	}
 	return &Seatbelt{bin: bin, profile: p, rw: append([]string(nil), rw...),
 		ro: append([]string(nil), ro...), allowNetwork: allowNetwork,
-		guard: append([]string(nil), guard...), reopen: append([]string(nil), reopen...)}, nil
+		guard: append([]string(nil), guard...), reopen: append([]string(nil), reopen...),
+		hide: append([]string(nil), hide...)}, nil
 }
 
 // WrapNetwork implements NetworkPolicy: it re-generates the profile
@@ -66,7 +68,7 @@ func (s *Seatbelt) WrapNetwork(argv []string, allow bool) ([]string, error) {
 	if len(argv) == 0 {
 		return nil, fmt.Errorf("sandbox: empty argv")
 	}
-	p, err := seatbeltProfile(s.rw, s.ro, allow, s.guard, s.reopen)
+	p, err := seatbeltProfile(s.rw, s.ro, allow, s.guard, s.reopen, s.hide)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +97,7 @@ func (s *Seatbelt) WithExtraRoots(rw []string) (Sandbox, error) {
 		seen[r] = true
 		merged = append(merged, r)
 	}
-	return newSeatbelt(s.bin, merged, s.ro, s.allowNetwork, s.guard, s.reopen)
+	return newSeatbelt(s.bin, merged, s.ro, s.allowNetwork, s.guard, s.reopen, s.hide)
 }
 
 // WithExtraReadOnly implements ReadOnlyExtender.
@@ -103,7 +105,7 @@ func (s *Seatbelt) WithExtraReadOnly(ro []string) (Sandbox, error) {
 	if len(ro) == 0 {
 		return s, nil
 	}
-	return newSeatbelt(s.bin, s.rw, mergeRoots(s.ro, ro), s.allowNetwork, s.guard, s.reopen)
+	return newSeatbelt(s.bin, s.rw, mergeRoots(s.ro, ro), s.allowNetwork, s.guard, s.reopen, s.hide)
 }
 
 // mergeRoots appends the new, non-empty roots not already present.
@@ -126,7 +128,12 @@ func mergeRoots(have, add []string) []string {
 // inside an rw root, except under reopen (SBPL: the last matching rule
 // wins — live-verified).
 func (s *Seatbelt) WithGuarded(guard, reopen []string) (Sandbox, error) {
-	return newSeatbelt(s.bin, s.rw, s.ro, s.allowNetwork, guard, reopen)
+	return newSeatbelt(s.bin, s.rw, s.ro, s.allowNetwork, guard, reopen, s.hide)
+}
+
+// WithHidden implements Hider.
+func (s *Seatbelt) WithHidden(paths []string) (Sandbox, error) {
+	return newSeatbelt(s.bin, s.rw, s.ro, s.allowNetwork, s.guard, s.reopen, paths)
 }
 
 // Name implements Sandbox.
@@ -147,7 +154,7 @@ func (s *Seatbelt) Profile() string { return s.profile }
 
 // seatbeltProfile generates the SBPL source. Deny-by-default; every
 // allow is scoped to a registered tree or a system path.
-func seatbeltProfile(rw, ro []string, allowNetwork bool, guard, reopen []string) (string, error) {
+func seatbeltProfile(rw, ro []string, allowNetwork bool, guard, reopen, hide []string) (string, error) {
 	if len(rw) == 0 {
 		return "", fmt.Errorf("sandbox: seatbelt: no rw roots")
 	}
@@ -232,6 +239,16 @@ func seatbeltProfile(rw, ro []string, allowNetwork bool, guard, reopen []string)
 		if d != "" {
 			b.WriteString(`(deny file-read* file-write* (subpath ` + sbplQuote(d) + `))` + "\n")
 		}
+	}
+	// Hidden paths come last, after the broad read above: the last matching
+	// rule wins. Their names stay visible, so a walk over the workspace
+	// reports one refused folder instead of failing on a stat.
+	for _, h := range hide {
+		m := `(subpath ` + sbplQuote(h) + `)`
+		if strings.Contains(h, "*") {
+			m = `(regex #"^` + strings.ReplaceAll(regexp.QuoteMeta(h), `\*`, `[^/]+`) + `(/|$)")`
+		}
+		b.WriteString("(deny file-read* file-write* " + m + ")\n(allow file-read-metadata " + m + ")\n")
 	}
 	return b.String(), nil
 }

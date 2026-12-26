@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/drjzlyan/dhi/internal/mcp"
+	"github.com/drjzlyan/dhi/internal/sandbox"
 	"github.com/drjzlyan/dhi/internal/workspace"
 )
 
@@ -159,6 +160,9 @@ func (d Deps) fsTools() []tool {
 					return "", fmt.Errorf("pattern %q: %w", pattern, err)
 				}
 				for _, abs := range found {
+					if _, err := d.reachable(abs, abs); err != nil {
+						continue
+					}
 					v, err := d.WS.VPathFor(abs)
 					if err != nil {
 						continue // outside a member (should not happen)
@@ -207,6 +211,10 @@ func (d Deps) fsTools() []tool {
 		},
 		exec: func(_ context.Context, dec any) (string, error) {
 			p := dec.(writePlan)
+			// The approval may have waited: the path must still lead there.
+			if err := d.unmoved(p.path, p.abs); err != nil {
+				return "", err
+			}
 			if info, err := os.Stat(p.abs); err == nil && info.IsDir() {
 				return "", fmt.Errorf("%s is a directory", p.path)
 			}
@@ -257,6 +265,10 @@ func (d Deps) fsTools() []tool {
 		},
 		exec: func(_ context.Context, dec any) (string, error) {
 			p := dec.(patchPlan)
+			// The approval may have waited: the path must still lead there.
+			if err := d.unmoved(p.path, p.abs); err != nil {
+				return "", err
+			}
 			data, err := os.ReadFile(p.abs)
 			if err != nil {
 				return "", fmt.Errorf("%s: %w", p.path, err)
@@ -286,7 +298,57 @@ func (d Deps) fsTools() []tool {
 
 // resolveVPath parses a textual vpath and maps it into the member jail,
 // refusing escapes and unknown members by name.
+//
+// The result is the real path. These tools run in DHI, outside the sandbox,
+// so a link an agent made must not lead them out of the workspace or into
+// another agent's memory (ADR-0056).
 func (d Deps) resolveVPath(p string) (string, error) {
+	abs, err := d.mapVPath(p)
+	if err != nil {
+		return "", err
+	}
+	return d.reachable(p, abs)
+}
+
+// reachable is the real path behind abs when agents may open it.
+func (d Deps) reachable(p, abs string) (string, error) {
+	roots := []string{filepath.Join(d.WS.Root, workspace.DHIDir)}
+	for _, m := range d.WS.Members() {
+		roots = append(roots, m.Path)
+	}
+	for _, r := range d.MemberRoots {
+		roots = append(roots, r)
+	}
+	var exist []string
+	for _, r := range roots {
+		if _, err := os.Stat(r); err == nil {
+			exist = append(exist, r)
+		}
+	}
+	jail, err := sandbox.NewJail(exist...)
+	if err != nil {
+		return "", err
+	}
+	root, rel, ok := jail.Root(abs)
+	if !ok {
+		return "", fmt.Errorf("%s leads outside the workspace", p)
+	}
+	real := filepath.Join(root, rel)
+	if d.WS.Private(real) {
+		return "", fmt.Errorf("%s is an agent's own memory or run log; use memory_recall for yours", p)
+	}
+	return real, nil
+}
+
+// unmoved refuses a checked path that has since become a link elsewhere.
+func (d Deps) unmoved(p, abs string) error {
+	if real, err := d.reachable(p, abs); err != nil || real != abs {
+		return fmt.Errorf("%s changed after it was checked; try again", p)
+	}
+	return nil
+}
+
+func (d Deps) mapVPath(p string) (string, error) {
 	v, err := workspace.ParseVPath(p)
 	if err != nil {
 		return "", err

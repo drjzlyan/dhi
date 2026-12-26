@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/drjzlyan/dhi/internal/mcp"
+	"github.com/drjzlyan/dhi/internal/workspace"
 )
 
 // EditorAPI is the app-owned seam the runtime calls for editor tools
@@ -54,6 +55,22 @@ func (d Deps) pairAPI() (PairAPI, error) {
 	return p, nil
 }
 
+// editable refuses a path the editor must not open for an agent: it would
+// show or change a file outside the workspace (ADR-0056). The editor works
+// on the shared checkout, so a task's own worktree does not apply here.
+func (d Deps) editable(p string) error {
+	v, err := workspace.ParseVPath(strings.TrimSpace(p))
+	if err != nil {
+		return err
+	}
+	abs, err := d.WS.Resolve(v)
+	if err != nil {
+		return err
+	}
+	_, err = d.reachable(p, abs)
+	return err
+}
+
 // editorTools is the editor navigation surface (F-030 P1, ADR-0023).
 // apply-edit and the LSP verbs land on the same seam next.
 func (d Deps) editorTools() []tool {
@@ -82,6 +99,11 @@ func (d Deps) editorTools() []tool {
 				}
 				if len(clean) == 0 {
 					return nil, fmt.Errorf("at least one path is required")
+				}
+				for _, p := range clean {
+					if err := d.editable(p); err != nil {
+						return nil, err
+					}
 				}
 				return clean, nil
 			},
@@ -113,7 +135,7 @@ func (d Deps) editorTools() []tool {
 				if p == "" {
 					return nil, fmt.Errorf("path is required")
 				}
-				return p, nil
+				return p, d.editable(p)
 			},
 			exec: func(ctx context.Context, dec any) (string, error) {
 				if d.Editor == nil {
@@ -187,7 +209,7 @@ func (d Deps) editorTools() []tool {
 				if a.Old == "" {
 					return nil, fmt.Errorf("old text is required")
 				}
-				return a, nil
+				return a, d.editable(a.Path)
 			},
 			exec: func(ctx context.Context, dec any) (string, error) {
 				p, err := d.pairAPI()
@@ -227,7 +249,7 @@ func (d Deps) editorTools() []tool {
 				if a.Old == "" {
 					return nil, fmt.Errorf("old text is required")
 				}
-				return applyPlan{path: a.Path, old: a.Old, new: a.New, all: a.ReplaceAll}, nil
+				return applyPlan{path: a.Path, old: a.Old, new: a.New, all: a.ReplaceAll}, d.editable(a.Path)
 			},
 			exec: func(ctx context.Context, dec any) (string, error) {
 				if d.Editor == nil {
@@ -305,7 +327,7 @@ func (d Deps) lspTools() []tool {
 				if spec.needsArg && strings.TrimSpace(a.NewName) == "" {
 					return nil, fmt.Errorf("new_name is required for %s", spec.op)
 				}
-				return lspPlan{op: spec.op, path: a.Path, line: a.Line, col: a.Col, arg: a.NewName}, nil
+				return lspPlan{op: spec.op, path: a.Path, line: a.Line, col: a.Col, arg: a.NewName}, d.editable(a.Path)
 			},
 			exec: func(ctx context.Context, dec any) (string, error) {
 				if d.Editor == nil {

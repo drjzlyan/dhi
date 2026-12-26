@@ -11,7 +11,7 @@ import (
 func TestSeatbeltDeniesReadingDHISecrets(t *testing.T) {
 	cfg := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", cfg)
-	p, err := seatbeltProfile([]string{t.TempDir()}, nil, true, nil, nil)
+	p, err := seatbeltProfile([]string{t.TempDir()}, nil, true, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestBubblewrapMasksSecretsInsideABoundRoot(t *testing.T) {
 // F-086 (live): shells and git write /dev/null; without it every
 // redirect fails EPERM inside the sandbox.
 func TestSeatbeltAllowsDeviceNodeWrites(t *testing.T) {
-	p, err := seatbeltProfile([]string{t.TempDir()}, nil, true, nil, nil)
+	p, err := seatbeltProfile([]string{t.TempDir()}, nil, true, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestSeatbeltAllowsDeviceNodeWrites(t *testing.T) {
 // Live (M32): codex reads managed preferences through cfprefsd's shared
 // memory and will not start without read access to it.
 func TestSeatbeltAllowsPreferenceReadsOnly(t *testing.T) {
-	p, err := seatbeltProfile([]string{t.TempDir()}, nil, true, nil, nil)
+	p, err := seatbeltProfile([]string{t.TempDir()}, nil, true, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
