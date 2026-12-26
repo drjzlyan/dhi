@@ -35,7 +35,7 @@ func Logo() []string {
 
 // Tagline returns the styled brand line under the logo.
 func Tagline() string {
-	return theme.TextDim().Render("the agentic workspace IDE")
+	return theme.TextDim().Render("your virtual office")
 }
 
 // VersionLine returns the styled version chip line.

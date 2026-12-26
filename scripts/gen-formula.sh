@@ -44,7 +44,7 @@ base="https://github.com/${repo}/releases/download/v${version}"
 
 cat <<RUBY
 class Dhi < Formula
-  desc "The agentic workspace IDE"
+  desc "Your virtual office in the terminal: an IDE with a team of AI agents"
   homepage "https://github.com/${repo}"
   license "${license}"
 

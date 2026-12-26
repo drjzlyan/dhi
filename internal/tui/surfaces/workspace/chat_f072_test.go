@@ -48,7 +48,7 @@ func TestStatusLineWhileWorking(t *testing.T) {
 	p.agentWorking = func(id string) bool { return working && id == "scout" }
 	_, _ = p.bus.Post(bus.Message{Channel: "#general", Author: bus.Human, Text: "@scout fix it"})
 	_, _ = p.bus.Post(bus.Message{Channel: "#general", Author: "scout", Text: "bash: go test ./...", Kind: bus.KindStream})
-	if got := ansi.Strip(p.statusLine()); !strings.Contains(got, "scout is running tests") {
+	if got := ansi.Strip(p.statusLine(110)); !strings.Contains(got, "scout is running tests") {
 		t.Fatalf("status line = %q", got)
 	}
 	plain := ansi.Strip(strings.Join(p.render(110, 16), "\n"))
@@ -57,12 +57,12 @@ func TestStatusLineWhileWorking(t *testing.T) {
 	}
 	// The reply lands: the indicator clears even before presence does.
 	_, _ = p.bus.Post(bus.Message{Channel: "#general", Author: "scout", Text: "Done.", Kind: bus.KindReply})
-	if got := p.statusLine(); got != "" {
+	if got := p.statusLine(110); got != "" {
 		t.Fatalf("status after reply = %q", ansi.Strip(got))
 	}
 	working = false
 	_, _ = p.bus.Post(bus.Message{Channel: "#general", Author: "scout", Text: "command: ls", Kind: bus.KindStream})
-	if got := p.statusLine(); got != "" {
+	if got := p.statusLine(110); got != "" {
 		t.Fatalf("idle agent shows status %q", ansi.Strip(got))
 	}
 }
@@ -163,5 +163,24 @@ func TestMarkdownInChatAndThread(t *testing.T) {
 	for _, tk := range []theme.Tokens{theme.Dark(), theme.Light(), theme.HighContrast()} {
 		theme.SwapForTest(t, tk)
 		golden.AssertBgIntegrity(t, "chat markdown "+tk.Name, strings.Join(p.render(110, 20), "\n"))
+	}
+}
+
+// Several people at work never push the line past the chat's column.
+func TestStatusLineFitsItsColumn(t *testing.T) {
+	p := f072Pane(t)
+	p.agentWorking = func(string) bool { return true }
+	for _, a := range []string{"forge", "quill", "sage"} {
+		_, _ = p.bus.Post(bus.Message{Channel: "#general", Author: a, Text: "Edit: main.go", Kind: bus.KindStream})
+	}
+	for w, want := range map[int]string{
+		110: "forge is editing files · quill is editing files · sage is editing files…",
+		50:  "forge, quill, sage are working…",
+		16:  "forge,",
+	} {
+		got := ansi.Strip(p.statusLine(w))
+		if !strings.Contains(got, want) || ansi.Width(got) > w {
+			t.Errorf("width %d: %q (%d wide), want %q", w, got, ansi.Width(got), want)
+		}
 	}
 }
