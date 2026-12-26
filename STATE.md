@@ -5,6 +5,8 @@
 - PR #44 is merged. `workspace.PrivatePaths` lists what no child may read; add only paths git ignores. `guardWorkspace` applies it, `Workspace.Private` is the check for tools that run inside DHI.
 - `dhitools.resolveVPath` returns the real path and refuses links that leave the workspace. New file tools must use it. Sandbox rules go through `sandbox.WithReal` (both names of a linked path).
 - CI on Linux now allows user namespaces and sets `DHI_LIVE_BWRAP=1`, so the live bubblewrap tests run or fail.
+- The user asked for a patch release, v0.7.1, with this fix and everything on `main`. The fix stays unpushed until they say go, because v0.7.0 has the flaw (`SECURITY.md`: fixes are released as soon as they are ready).
+- Release gotcha: `release.yml` needs a macOS runner; when GitHub has none, rerun the failed job.
 - Next: agents suggest tools to install; then "your virtual office" in the README with new recordings.
 
 ### Session 77 (F-212, F-213; branch `personality`)
