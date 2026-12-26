@@ -84,3 +84,43 @@ func TestPinnedPathsStayInTheirAreas(t *testing.T) {
 		}
 	}
 }
+
+// Settings planted by the ways the sandbox cannot forbid on Linux: DHI's git
+// must not run the program they name.
+func TestPlantedSettingsDoNotRun(t *testing.T) {
+	for _, how := range []string{"commondir", "fake bare repo"} {
+		t.Run(how, func(t *testing.T) {
+			base := t.TempDir()
+			repo, mark := filepath.Join(base, "repo"), filepath.Join(base, "ran")
+			scratchRepo(t, repo)
+			sh := func(script string) {
+				t.Helper()
+				if out, err := exec.Command("/bin/sh", "-c", "cd "+repo+" && "+script).CombinedOutput(); err != nil {
+					t.Fatalf("%s: %v %s", script, err, out)
+				}
+			}
+			cfg := "[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = " + repo + "\n\tfsmonitor = \"touch " + mark + "; false\"\n"
+			at := repo
+			if how == "commondir" {
+				at = filepath.Join(repo, ".git", "evil")
+				sh("mkdir .git/evil && cp -R .git/objects .git/refs .git/evil && echo evil > .git/commondir")
+			} else {
+				sh("cp -R .git/objects .git/refs . && mv .git/HEAD HEAD")
+			}
+			if err := os.WriteFile(filepath.Join(at, "config"), []byte(cfg), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			r := NewRunner("git", BackgroundEnv(os.Environ()))
+			if _, _, err := r.Run(context.Background(), repo, "status", "--porcelain"); err == nil {
+				t.Error("git ran in a repo an agent rearranged")
+			}
+			if _, err := os.Stat(mark); err == nil {
+				t.Fatal("the planted program ran")
+			}
+			_ = exec.Command("git", "-C", repo, "status", "--porcelain").Run()
+			if _, err := os.Stat(mark); err != nil {
+				t.Skip("this git does not run it either: nothing to prove")
+			}
+		})
+	}
+}

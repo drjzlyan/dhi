@@ -1623,6 +1623,9 @@ func guardWorkspace(sb sandbox.Sandbox, ws *workspace.Workspace, worktreeBase st
 			guard = append(guard, gitcore.DefaultBranchRefs(p)...)
 			// Git's settings name programs, and DHI and you run git outside
 			// the sandbox (ADR-0057).
+			if sb.Name() == "bubblewrap" {
+				gitcore.FillGaps(p)
+			}
 			guard = append(guard, gitcore.SettingsPaths(p)...)
 			repos = append(repos, p)
 		}
@@ -1642,6 +1645,9 @@ func guardWorkspace(sb sandbox.Sandbox, ws *workspace.Workspace, worktreeBase st
 		guarded, err = p.WithPinned(func() []string {
 			var out []string
 			for _, repo := range repos {
+				if guarded.Name() == "bubblewrap" {
+					gitcore.FillGaps(repo)
+				}
 				out = append(out, gitcore.PinnedPaths(repo, areas)...)
 			}
 			return out

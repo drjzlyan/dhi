@@ -15,10 +15,10 @@ Status: done (session 78) · sandbox, gitcore, dhitools · ADR-0056, ADR-0057 ·
   another name.
 
 ## Acceptance
-- [x] Fourteen ways to plant or swap settings fail in the real sandbox, on macOS and Linux
+- [x] Every way we know to plant or swap a member's settings fails in the real sandbox, on macOS and Linux
 - [x] Commits in the checkout and in a task's worktree work in the same sandbox
 - [x] A folder swapped in a tight loop, and while a card waits, never leaks or changes a file outside
-- [x] DHI's `git status` does not run a submodule's program
+- [x] DHI's git does not run a program planted through a submodule, `commondir` or a fake repo
 
 ## Known limits
 - The editor's own tools check the path just before use, but the editor opens it by name.

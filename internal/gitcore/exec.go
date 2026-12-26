@@ -10,6 +10,8 @@ import (
 	"context"
 	"fmt"
 	"os/exec"
+	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -51,7 +53,9 @@ func BackgroundEnv(env []string) []string {
 			out = append(out, kv)
 		}
 	}
-	return append(out, "GIT_TERMINAL_PROMPT=0")
+	// A folder that only looks like a repo is not one: an agent could break
+	// .git and put settings of its own beside it (ADR-0057).
+	return configEnv(append(out, "GIT_TERMINAL_PROMPT=0"), "safe.bareRepository", "explicit")
 }
 
 // networkTimeout bounds a clone, fetch or push (large repos, slow links).
@@ -78,6 +82,16 @@ func (r *Runner) RunInput(ctx context.Context, dir, stdin string, args ...string
 	cmd := exec.CommandContext(ctx, r.bin, quietSubmodules(args)...)
 	cmd.Dir = dir
 	cmd.Env = r.env
+	if len(args) > 0 && args[0] != "init" && args[0] != "clone" {
+		own, err := ownCommonDir(dir)
+		if err != nil {
+			return "", "", err
+		}
+		// On macOS the sandbox keeps the file from being made at all.
+		if own != "" && runtime.GOOS == "linux" && !slices.Contains(args, "--git-dir") {
+			cmd.Env = append(slices.Clone(r.env), own)
+		}
+	}
 	detach(cmd)
 	// A killed shell leaves grandchildren holding our pipes; WaitDelay
 	// forces Wait to return promptly once the context is done.

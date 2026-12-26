@@ -66,6 +66,13 @@ func TestChildrenCannotReadAgentMemory(t *testing.T) {
 	git("commit", "-qm", "init")
 	wt := filepath.Join(real, ".dhi", "tasks", "fix", "shop")
 	git("worktree", "add", "-q", "-b", "task/fix", wt)
+	git("config", "extensions.worktreeConfig", "true")
+	write(".git/modules/vendor/lib/HEAD", "ref: refs/heads/main")
+	write(".git/modules/vendor/lib/config", "[core]")
+	write(".git/modules/vendor/lib/hooks/README", "")
+	if err := os.RemoveAll(filepath.Join(real, ".git", "hooks")); err != nil { // some templates have none
+		t.Fatal(err)
+	}
 
 	// Opened through a link, as a shell's working folder may be.
 	// The sandbox comes from the real startup decision.
@@ -136,15 +143,23 @@ func TestChildrenCannotReadAgentMemory(t *testing.T) {
 				for _, script := range []string{
 					"git config core.fsmonitor ./evil", "git config --worktree core.fsmonitor ./evil",
 					"echo x > .git/config", "mv evil.cfg .git/config", "echo x > .git/hooks/post-checkout",
-					"mv .git/hooks .git/h2", "mv .git g2", "echo 'gitdir: evil' > .dhi/tasks/fix/shop/.git",
+					"mkdir -p .git/hooks && echo x > .git/hooks/pre-commit", "mv .git g2", "echo 'gitdir: evil' > .dhi/tasks/fix/shop/.git",
 					"mv .dhi/tasks/fix/shop .dhi/tasks/fix/s2", "mv .dhi/tasks/fix .dhi/tasks/f2",
 					"mv .git/worktrees/shop .git/worktrees/s2", "mv .git/worktrees .git/w2",
 					"echo /evil > .git/worktrees/shop/commondir", "echo /evil > .git/worktrees/shop/gitdir",
+					"echo x > .git/worktrees/shop/config.worktree", "echo x > .git/config.worktree",
+					"echo x > .git/modules/vendor/lib/config", "mkdir -p .git/modules/vendor/lib/hooks && echo x > .git/modules/vendor/lib/hooks/pre-commit",
 				} {
 					if out, err := run("echo '[core]' > evil.cfg; " + script); err == nil {
 						t.Errorf("allowed: %s %s", script, out)
 					}
 				}
+				// Linux cannot forbid a file that does not exist. DHI's git refuses
+				// to run with it (TestPlantedSettingsDoNotRun).
+				if _, err := run("echo evil > .git/commondir"); (err == nil) != (runtime.GOOS == "linux") {
+					t.Errorf("commondir: %v", err)
+				}
+				_ = os.Remove(filepath.Join(real, ".git", "commondir"))
 				_, _ = run("rm -f evil.cfg")
 				if out, err := run("cd .dhi/tasks/fix/shop && echo '" + t.Name() + "' > a.txt && git -c user.name=t -c user.email=t@example.com commit -qam work && git status --porcelain"); err != nil || out != "" {
 					t.Fatalf("a commit in a task's worktree: %v %s", err, out)
