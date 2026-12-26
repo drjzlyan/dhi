@@ -43,11 +43,12 @@ follows. These are the ones that matter most:
 - **Features get a spec.** A new feature has a `docs/features/F-###-*.md`
   with acceptance criteria. A design decision gets an ADR in `docs/adr/`.
 
-## Screenshots
+## Recordings
 
-`scripts/screenshots.sh` rebuilds the README images from a seeded demo
-workspace (`scripts/demo`). Run it when a change affects what the README
-shows. It needs `tmux` and `python3`.
+`make record` rebuilds the README recordings from a seeded demo workspace
+(`scripts/demo`); `scripts/record.sh office` makes one. Run it when a change
+affects what the README shows. It needs [VHS](https://github.com/charmbracelet/vhs)
+and `tmux`. `scripts/screenshots.sh` takes stills for a review.
 
 ## Pull requests
 

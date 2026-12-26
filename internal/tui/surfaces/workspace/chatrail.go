@@ -315,8 +315,9 @@ func (p *chatPane) switcherLines(width, height int) []string {
 
 // statusLine is the typing indicator above the composer (F-072): which
 // agents are working on the open conversation and what they are doing,
-// from each one's newest stream line. "" when nobody is.
-func (p *chatPane) statusLine() string {
+// from each one's newest stream line. "" when nobody is. A crew too busy
+// for the column is named without what each one does.
+func (p *chatPane) statusLine(width int) string {
 	if p.agentWorking == nil || p.bus == nil {
 		return ""
 	}
@@ -341,13 +342,13 @@ func (p *chatPane) statusLine() string {
 		}
 		latest[m.Author] = m.Text
 	}
-	var parts []string
+	var parts, who []string
 	for _, a := range order {
 		line, ok := latest[a]
 		if !ok || !p.agentWorking(a) {
 			continue
 		}
-		parts = append(parts, a+" is "+bus.StatusPhrase(line))
+		parts, who = append(parts, a+" is "+bus.StatusPhrase(line)), append(who, a)
 	}
 	if len(parts) == 0 {
 		// A turn that has not streamed yet still shows in a DM.
@@ -357,7 +358,14 @@ func (p *chatPane) statusLine() string {
 			return ""
 		}
 	}
-	return theme.TextMuted().Italic(true).Render(" ◌ " + strings.Join(parts, " · ") + "…")
+	line := strings.Join(parts, " · ") + "…"
+	if room := width - 3; lipgloss.Width(line) > room {
+		if len(who) > 1 {
+			line = strings.Join(who, ", ") + " are working…"
+		}
+		line = kit.ClipEllipsis(line, max(room, 1))
+	}
+	return theme.TextMuted().Italic(true).Render(" ◌ " + line)
 }
 
 // threadLines renders the open thread in the side pane: each message as
