@@ -75,6 +75,18 @@ func TestVersionParses(t *testing.T) {
 	}
 }
 
+// Git may leave a helper running that holds the output open. The commit is
+// done all the same; a failure stays one.
+func TestRunIgnoresWhatGitLeavesRunning(t *testing.T) {
+	r, _ := fakeGit(t, `sleep 3 & echo done; [ "$1" != fail ]`)
+	if out, _, err := r.Run(context.Background(), "", "commit"); err != nil || out != "done\n" {
+		t.Errorf("a finished commit: %q, %v", out, err)
+	}
+	if _, _, err := r.Run(context.Background(), "", "fail"); err == nil {
+		t.Error("a failure was lost")
+	}
+}
+
 func TestRunReportsStderrOnFailure(t *testing.T) {
 	r, log := fakeGit(t, `if [ "$1" = "status" ]; then echo "fatal: not a git repository" >&2; exit 3; fi`)
 	_, _, err := r.Run(context.Background(), "", "status", "--porcelain")

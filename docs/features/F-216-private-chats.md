@@ -10,6 +10,8 @@ Status: done (session 79) · bus, dhitools, sandbox, runtime · ADR-0058 · buil
 - An agent reads group chats and its own direct messages. For another's it is told the chat is private.
 - `channel_read` opens a thread by number, and by default the thread that started the turn.
 - A post to another channel lands at its top level, not in a thread that is not there.
+- A pull request opened from a private chat is reviewed in the team's channel, or `#general`; the request names only the
+  card and the pull request. Before, it was posted in the private chat, where no reviewer was woken.
 - `exports/` is ignored by git; DHI offers the addition to existing workspaces.
 
 ## Acceptance

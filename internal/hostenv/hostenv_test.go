@@ -92,3 +92,18 @@ func TestApplySetsTheProcessEnv(t *testing.T) {
 		t.Fatal("Apply must set the process env")
 	}
 }
+
+// A profile that starts something in the background is not a failed shell.
+func TestProbeIgnoresWhatTheProfileLeavesRunning(t *testing.T) {
+	sh := filepath.Join(t.TempDir(), "sh")
+	if err := os.WriteFile(sh, []byte("#!/bin/sh\nsleep 3 &\nexec /bin/sh -c \"$2\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env, err := probeShell(sh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := Lookup(env, "PATH"); !ok {
+		t.Fatalf("no PATH in %v", env)
+	}
+}

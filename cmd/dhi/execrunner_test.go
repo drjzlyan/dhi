@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -25,3 +26,19 @@ func TestExecRunnerGrowsByGrants(t *testing.T) {
 		t.Fatal("the shared runner must not change")
 	}
 }
+
+// A passing test command that leaves a daemon running (Gradle does) passed.
+func TestExecRunnerIgnoresWhatACommandLeavesRunning(t *testing.T) {
+	r := execRunner{timeout: time.Minute, sandbox: openNetwork{}}
+	if out, err := r.RunEnv(context.Background(), t.TempDir(), []string{"/bin/sh", "-c", "sleep 3 & echo ok"}, true, nil); err != nil || out != "ok\n" {
+		t.Fatalf("%q %v", out, err)
+	}
+	if _, err := r.RunEnv(context.Background(), t.TempDir(), []string{"/bin/sh", "-c", "sleep 3 & exit 2"}, true, nil); err == nil {
+		t.Fatal("a failure was lost")
+	}
+}
+
+type openNetwork struct{ sandbox.Sandbox }
+
+func (openNetwork) Name() string                                        { return "test" }
+func (openNetwork) WrapNetwork(argv []string, _ bool) ([]string, error) { return argv, nil }

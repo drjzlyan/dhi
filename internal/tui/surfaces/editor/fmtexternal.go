@@ -3,6 +3,7 @@ package editor
 import (
 	"bytes"
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,7 +50,7 @@ func (m *Model) formatExternal(ed *textbuf.Editor, l langserver.Language) string
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	cmd.WaitDelay = 500 * time.Millisecond
-	if err := cmd.Run(); err != nil {
+	if err := cmd.Run(); err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		detail := strings.TrimSpace(errb.String())
 		if ctx.Err() != nil {
 			detail = "timed out after " + wait.String()

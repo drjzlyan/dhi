@@ -183,6 +183,9 @@ func probeShell(shell string) ([]string, error) {
 	cmd.Cancel = func() error { return killGroup(cmd) }
 	cmd.WaitDelay = 500 * time.Millisecond
 	out, err := cmd.Output()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // it succeeded; only something it left running holds the output
+	}
 	if ctx.Err() != nil {
 		return nil, fmt.Errorf("the login shell took more than %s", Timeout)
 	}

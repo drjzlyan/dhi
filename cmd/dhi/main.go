@@ -1544,6 +1544,9 @@ func (r execRunner) RunEnv(ctx context.Context, dir string, argv []string, allow
 	var buf bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // it succeeded; only something it left running holds the output
+	}
 	out := buf.String()
 	if len(out) > 1<<20 {
 		out = out[:1<<20] + "\n(output truncated)\n"

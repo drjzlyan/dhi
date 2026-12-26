@@ -8,6 +8,7 @@ package gitcore
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"runtime"
@@ -102,6 +103,9 @@ func (r *Runner) RunInput(ctx context.Context, dir, stdin string, args ...string
 		cmd.Stdin = strings.NewReader(stdin)
 	}
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // it succeeded; only something it left running holds the output
+	}
 	out, errs := stdout.String(), stderr.String()
 	if err != nil {
 		detail := strings.TrimSpace(errs)

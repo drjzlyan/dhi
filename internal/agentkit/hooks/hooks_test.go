@@ -457,3 +457,10 @@ func (passthrough) Wrap(a []string) ([]string, error) { return a, nil }
 type netSandbox struct{ passthrough }
 
 func (netSandbox) WrapNetwork(a []string, allow bool) ([]string, error) { return a, nil }
+
+func TestSandboxExecIgnoresWhatAHookLeavesRunning(t *testing.T) {
+	res, err := SandboxExec(passthrough{})(context.Background(), ExecRequest{AllowNetwork: true, Argv: []string{"/bin/sh", "-c", "sleep 3 & echo ok"}})
+	if err != nil || res.Exit != 0 || strings.TrimSpace(res.Stdout) != "ok" {
+		t.Fatalf("%+v %v", res, err)
+	}
+}
