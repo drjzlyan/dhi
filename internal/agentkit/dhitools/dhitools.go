@@ -148,6 +148,9 @@ type Deps struct {
 	// nil = no skill tools.
 	SkillSearch  func(query string) ([]SkillHit, error)
 	SkillSuggest func(ctx context.Context, entry, reason string) (string, error)
+	// ToolSuggest records a program or integration the agent would like
+	// (F-217) and returns what installing it would run; nil omits it.
+	ToolSuggest func(ctx context.Context, name, reason string) (string, error)
 	// SecretEnv is NAME=value for each secret the agent was granted; it
 	// is added to `run` and skill scripts only (F-089).
 	SecretEnv func() []string
@@ -330,6 +333,7 @@ func (d Deps) Handler() mcp.Handler {
 	all = append(all, d.accessTools()...)
 	all = append(all, d.secretTools()...)
 	all = append(all, d.skillTools()...)
+	all = append(all, d.toolSuggestTool()...)
 	all = append(all, d.activateTool()...)
 	for _, s := range harnessSlugs {
 		allow[s] = true

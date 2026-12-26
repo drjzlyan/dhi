@@ -44,6 +44,8 @@ const (
 	dlgSecretSet
 	dlgSecretDelete
 	dlgSkillInstall
+	dlgToolInstall
+	dlgIntegrationAdd
 	dlgSkillRemove
 	dlgSkillScripts
 	dlgSkillAuthor
@@ -150,6 +152,8 @@ func (m *Model) submitDialog() {
 		m.submitSecret()
 	case dlgSkillInstall:
 		m.submitSkillInstall()
+	case dlgIntegrationAdd:
+		m.submitIntegration()
 	case dlgConvExample:
 		m.submitExample()
 	case dlgIdentity:
@@ -219,6 +223,8 @@ func (m *Model) submitConfirmDialog() {
 		m.removeExtension("server", target)
 	case dlgSkillScripts:
 		m.allowScriptsConfirmed(target)
+	case dlgToolInstall:
+		m.installConfirmed()
 	case dlgSetupReset:
 		m.resetSetupConfirmed()
 	case dlgLibDelete:

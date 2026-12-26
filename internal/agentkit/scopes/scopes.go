@@ -148,6 +148,8 @@ var toolScopes = map[string]Scope{
 	// skill_search reads the cached registry; skill_suggest only records
 	// a reviewed suggestion — the human's approval installs (F-091).
 	"skill_search": Read, "skill_suggest": Read, "skill_activate": Read,
+	// tool_suggest likewise: the human installs, or not (F-217).
+	"tool_suggest": Read,
 
 	"write": Write, "patch": Write, "editor_apply_edit": Write,
 	"artifact_create": Write, "artifact_edit": Write,

@@ -164,14 +164,7 @@ var official = []wizard.IntegrationRow{
 
 // integrationRows marks which official plugins are already installed.
 func integrationRows(root string) []wizard.IntegrationRow {
-	have := map[string]bool{}
-	for _, sc := range []install.Scope{workspaceScope(root), userScope()} {
-		if l, err := install.ReadLock(sc.LockPath); err == nil {
-			for _, r := range l.Servers {
-				have[r.Plugin] = true
-			}
-		}
-	}
+	have := installedPlugins(root)
 	out := append([]wizard.IntegrationRow(nil), official...)
 	for i := range out {
 		out[i].Installed = have[out[i].Plugin]

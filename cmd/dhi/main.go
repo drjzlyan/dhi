@@ -430,9 +430,13 @@ func runTUI() (relaunch bool) {
 					return out, err
 				}
 			}
-			settingsDeps.Forge = forge.Open(ws.Root)          // F-069 PROPOSALS
-			settingsDeps.SkillProps = skillprop.Open(ws.Root) // F-091 suggested skills
-			settingsDeps.SetProps = setprop.Open(ws.Root)     // F-070 settings proposals
+			settingsDeps.Forge = forge.Open(ws.Root)                                                // F-069 PROPOSALS
+			settingsDeps.SkillProps = skillprop.Open(ws.Root)                                       // F-091 suggested skills
+			settingsDeps.SetProps = setprop.Open(ws.Root)                                           // F-070 settings proposals
+			settingsDeps.InstallCommand, settingsDeps.InstallTool = cliInstall, installFromSettings // F-217
+			settingsDeps.AddIntegration = func(ctx context.Context, plugin, who string) (string, error) {
+				return setupIntegration(ctx, ws.Root, plugin, who)
+			}
 			settingsDeps.UserConfig, settingsDeps.WorkspaceConfig = userCfg, wsCfg
 			settingsDeps.LearnConventions = func() conventions.Inference { return learnConventions(gitRunner, memberDirs(ws)) }
 			// F-083: the git identity row reads, suggests and sets through
@@ -1847,8 +1851,9 @@ func newAgentRuntime(ws *workspace.Workspace, b *bus.Bus, sb sandbox.Sandbox, cl
 		// installs it.
 		SkillSearch:  skillSearch,
 		SkillSuggest: skillSuggest(ws.Root),
-		AllBots:      allBots(ws.Root), // F-107: given to every bot, new ones too
-		MCPAuth:      mcpAuth,          // F-106: sign in with the vendor's own login
+		ToolSuggest:  toolSuggest(ws.Root, officialMarketplace), // F-217
+		AllBots:      allBots(ws.Root),                          // F-107: given to every bot, new ones too
+		MCPAuth:      mcpAuth,                                   // F-106: sign in with the vendor's own login
 		// F-067: a task turn without a worktree gets one on the convention
 		// branch before the agent starts, so the work lands where DHI can
 		// verify it and open the PR.

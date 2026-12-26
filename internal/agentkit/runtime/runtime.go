@@ -74,6 +74,8 @@ type Config struct {
 	// SkillSearch / SkillSuggest back the skill tools (F-091); nil = none.
 	SkillSearch  func(query string) ([]dhitools.SkillHit, error)
 	SkillSuggest func(ctx context.Context, agentID, entry, reason string) (string, error)
+	// ToolSuggest backs tool_suggest (F-217); nil = none.
+	ToolSuggest func(ctx context.Context, agentID, name, reason string) (string, error)
 	// Secrets resolves the secrets agents request by name (F-089); nil
 	// = no secret_request tool.
 	Secrets SecretStore

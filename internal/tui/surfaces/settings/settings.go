@@ -109,14 +109,15 @@ var _ surfaces.Surface = (*Model)(nil)
 
 // settingsEvent carries one async crew/import outcome to the loop.
 type settingsEvent struct {
-	msg   string
-	err   string
-	title string        // when lines is set: a display dialog title
-	lines []string      // when set: open a display dialog with these lines
-	ext   *extEvent     // an install fetch finished (SKILLS / INTEGRATIONS)
-	sug   *suggestEvent // what this project could use (F-191)
-	ident *identEvent
-	skill *skillEvent
+	msg     string
+	err     string
+	title   string        // when lines is set: a display dialog title
+	lines   []string      // when set: open a display dialog with these lines
+	ext     *extEvent     // an install fetch finished (SKILLS / INTEGRATIONS)
+	sug     *suggestEvent // what this project could use (F-191)
+	ident   *identEvent
+	skill   *skillEvent
+	install *installEvent // a suggested tool's install finished (F-217)
 }
 
 type sectionID uint8
@@ -236,6 +237,12 @@ type Deps struct {
 	// SkillProps are the skills employees suggested (F-091); approving
 	// one installs it through Ext.
 	SkillProps *skillprop.Store
+	// Tools employees suggested (F-217). InstallCommand is what would run
+	// for one, InstallTool runs it in the user's terminal and calls done
+	// after, AddIntegration adds a company's plugin and gives it to who.
+	InstallCommand func(name string) (string, bool)
+	InstallTool    func(name string, done func(error))
+	AddIntegration func(ctx context.Context, plugin, who string) (string, error)
 	// Lessons are what the crew has learned (F-068): the BRAIN section.
 	// Nil renders a named unavailable section.
 	Lessons *lessons.Store
@@ -383,6 +390,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return m.listen()
 		case ev.skill != nil:
 			m.onSkillInstalled(*ev.skill)
+			return m.listen()
+		case ev.install != nil:
+			m.onInstalled(*ev.install)
 			return m.listen()
 		}
 		m.form.busy = false

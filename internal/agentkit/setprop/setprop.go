@@ -24,6 +24,16 @@ const (
 	// LayerProject targets the project brief (F-080): Key is
 	// "project.<field>", applied to .dhi/project.toml.
 	LayerProject = "project"
+	// LayerInstall is a tool an agent would like (F-217): Key is
+	// ToolPrefix+name or IntegrationPrefix+plugin, Value what it would run
+	// or add.
+	LayerInstall = "install"
+)
+
+// Prefixes of a LayerInstall key.
+const (
+	ToolPrefix        = "tool."
+	IntegrationPrefix = "integration."
 )
 
 // Statuses.
@@ -95,8 +105,10 @@ func (s *Store) Propose(p Proposal) (Proposal, error) {
 	if p.Layer == "" {
 		p.Layer = LayerWorkspace
 	}
-	if p.Layer != LayerWorkspace && p.Layer != LayerUser && p.Layer != LayerProject {
-		return Proposal{}, fmt.Errorf("setprop: layer %q (want %s, %s or %s)", p.Layer, LayerWorkspace, LayerUser, LayerProject)
+	switch p.Layer {
+	case LayerWorkspace, LayerUser, LayerProject, LayerInstall:
+	default:
+		return Proposal{}, fmt.Errorf("setprop: layer %q (want %s, %s, %s or %s)", p.Layer, LayerWorkspace, LayerUser, LayerProject, LayerInstall)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -114,6 +126,20 @@ func (s *Store) Propose(p Proposal) (Proposal, error) {
 		}
 	}
 	return p, s.save(append(kept, p))
+}
+
+// Declined reports whether the human's last word on key was no.
+func (s *Store) Declined(key string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ps, err := s.load()
+	no := false
+	for _, p := range ps {
+		if p.Key == key && p.Status != StatusPending {
+			no = p.Status == StatusRejected
+		}
+	}
+	return no, err
 }
 
 // Pending lists proposals awaiting the human, oldest first.
