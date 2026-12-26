@@ -3,6 +3,7 @@ package dhitools
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -233,6 +234,48 @@ func TestMemoryAndChannelTools(t *testing.T) {
 	last := history[len(history)-1]
 	if last.Author != "scout" || last.Text != "progress report" {
 		t.Fatalf("post = %+v", last)
+	}
+}
+
+// Your chat with one agent is closed to the others; groups are open to all,
+// threads included (F-216).
+func TestChatsWithOneAgentArePrivate(t *testing.T) {
+	f, m := newFixture(t, "channel_read", "channel_post") // m is scout
+	post := func(ch string, thread int64, text string) int64 {
+		t.Helper()
+		p, err := f.bus.Post(bus.Message{Channel: ch, Thread: thread, Author: bus.Human, Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.ID
+	}
+	post("dm:bo", 0, "BOSECRET")
+	mine := post("dm:scout", 0, "for scout")
+	post("dm:scout", mine, "scout thread")
+	root := post("#design", 0, "logo ideas")
+	post("#design", root, "make it blue")
+	h := Deps{Agent: m, Bus: f.bus, Approvals: f.approvals, Channel: "dm:scout", Thread: mine}.Handler()
+	for _, a := range []string{`{"channel":"dm:bo"}`, `{"channel":"dm:bo","thread":1}`, `{"channel":"DM:bo"}`, `{"channel":"dm:scout/../bo"}`} {
+		if out, isErr := call(h, t, "channel_read", a); strings.Contains(out, "BOSECRET") || (!isErr && !strings.Contains(out, "no messages")) {
+			t.Errorf("%s: %s", a, out)
+		}
+	}
+	if out, isErr := call(h, t, "channel_read", `{"channel":"dm:bo"}`); !isErr || !strings.Contains(out, "private") {
+		t.Errorf("the refusal does not say why: %s", out)
+	}
+	for a, want := range map[string]string{
+		`{}`: "scout thread", `{"channel":"dm:scout"}`: "for scout", `{"channel":"#design"}`: fmt.Sprintf("(1 in thread %d): logo ideas", root),
+		fmt.Sprintf(`{"channel":"#design","thread":%d}`, root): "make it blue",
+	} {
+		if out, isErr := call(h, t, "channel_read", a); isErr || !strings.Contains(out, want) {
+			t.Errorf("%s: %s", a, out)
+		}
+	}
+	if _, isErr := callAsync(h, "channel_post", `{"channel":"#design","text":"on it"}`, f)(t); isErr {
+		t.Fatal("post refused")
+	}
+	if top := f.bus.History("#design", 0); top[len(top)-1].Text != "on it" {
+		t.Error("a post to another channel landed in a thread that is not there")
 	}
 }
 

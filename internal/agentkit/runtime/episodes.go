@@ -92,7 +92,8 @@ func (r *Runtime) openEpisode(agentID, taskSlug string, trigger bus.Message) epi
 	key := episode.Key(taskSlug, trigger.Channel, bus.ThreadOf(trigger))
 	fresh := episode.Episode{
 		Key: key, Agent: agentID, Started: time.Now().UTC(),
-		Goal: truncateRunes(strings.TrimSpace(stripMention(trigger.Text, agentID)), 300),
+		Goal:    truncateRunes(strings.TrimSpace(stripMention(trigger.Text, agentID)), 300),
+		Private: bus.IsDM(trigger.Channel),
 	}
 	if r.cfg.Episodes == nil {
 		return fresh
@@ -107,6 +108,7 @@ func (r *Runtime) openEpisode(agentID, taskSlug string, trigger bus.Message) epi
 	if !ok {
 		return fresh
 	}
+	ep.Private = ep.Private || fresh.Private
 	return ep
 }
 

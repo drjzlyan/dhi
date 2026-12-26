@@ -138,6 +138,36 @@ func TestHandoffBrief(t *testing.T) {
 	}
 }
 
+// Work that began in a private chat is handed over without its words (F-216).
+func TestHandoffKeepsPrivateChatOut(t *testing.T) {
+	h, st := teamHarness(t)
+	if err := st.Create("billing", "Billing", "dev", "core"); err != nil {
+		t.Fatal(err)
+	}
+	dm := mustPost(t, h, bus.Message{Channel: "dm:dev", Author: bus.Human, Text: "PRIVATEASK"})
+	_ = st.BindThread("billing", "dm:dev", dm.ID)
+	ep := h.rt.openEpisode("dev", "billing", dm)
+	ep.LastSummary = "PRIVATEREPLY"
+	ep.Plan = []episode.PlanStep{{Title: "write failing test", Status: "done"}}
+	if err := h.rt.cfg.Episodes.Put(ep); err != nil {
+		t.Fatal(err)
+	}
+	// The card moves to a group thread, where dev asks scout to take over.
+	root := mustPost(t, h, bus.Message{Channel: "#core", Author: bus.Human, Text: "@dev status?"})
+	_ = st.JoinThread("billing", "#core", root.ID)
+	if got := h.rt.openEpisode("dev", "billing", root); !got.Private {
+		t.Error("a later group turn made the episode public")
+	}
+	hand := mustPost(t, h, bus.Message{Channel: "#core", Thread: root.ID, Author: "dev", Text: "@scout take over"})
+	prompt, _ := h.rt.cliPrompt(context.Background(), h.rt.agents["scout"], hand, "")
+	if !strings.Contains(prompt, "[done] write failing test") {
+		t.Errorf("the plan is missing:\n%s", prompt)
+	}
+	if strings.Contains(prompt, "PRIVATE") {
+		t.Errorf("the private chat reached scout:\n%s", prompt)
+	}
+}
+
 // A PR opened by dev goes to the team's reviewer first.
 func TestPROpenedAsksReviewer(t *testing.T) {
 	h, st := teamHarness(t)

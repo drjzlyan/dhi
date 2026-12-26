@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -864,6 +865,14 @@ func (d Deps) memoryTools() []tool {
 // channel tools
 // ---------------------------------------------------------------------------
 
+type channelRead struct {
+	Channel string `json:"channel"`
+	Thread  int64  `json:"thread"`
+}
+
+// channelReadWindow is how many of a channel's newest records are looked at.
+const channelReadWindow = 4000
+
 func (d Deps) channelTools() []tool {
 	var out []tool
 	if d.Bus == nil {
@@ -872,27 +881,31 @@ func (d Deps) channelTools() []tool {
 	out = append(out, tool{
 		info: mcp.ToolInfo{
 			Name:        "channel_read",
-			Description: "Read recent messages from a channel (default: the thread that started this turn). Args: {\"channel\": \"#name or dm:<agent>\" (optional)}.",
-			InputSchema: json.RawMessage(`{"type":"object","properties":{"channel":{"type":"string"}},"additionalProperties":false}`),
+			Description: "Read recent messages from a group channel or your own chat with the human (default: the thread that started this turn). Other agents' direct messages are private. Args: {\"channel\": \"#name\" (optional), \"thread\": 12 (optional: a message number, to read its replies)}.",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"channel":{"type":"string"},"thread":{"type":"integer"}},"additionalProperties":false}`),
 		},
 		parse: func(raw json.RawMessage) (any, error) {
-			var a struct {
-				Channel string `json:"channel"`
-			}
+			var a channelRead
 			if err := args(raw, &a); err != nil {
 				return nil, err
+			}
+			if a.Channel == "" {
+				a.Channel = d.Channel
+				if a.Thread == 0 {
+					a.Thread = d.Thread
+				}
+			}
+			if !bus.MayRead(d.Agent.ID, a.Channel) {
+				return nil, fmt.Errorf("%s is a private chat between the human and %s; ask them in a group channel instead", a.Channel, bus.ChannelLabel(a.Channel))
 			}
 			return a, nil
 		},
 		exec: func(ctx context.Context, dec any) (string, error) {
-			a := dec.(struct {
-				Channel string `json:"channel"`
-			})
+			a := dec.(channelRead)
 			ch := a.Channel
-			if ch == "" {
-				ch = d.Channel
-			}
-			history := d.Bus.History(ch, 0)
+			history := slices.DeleteFunc(d.Bus.Recent(ch, a.Thread, channelReadWindow), func(m bus.Message) bool {
+				return !bus.Conversational(m)
+			})
 			if len(history) > 30 {
 				history = history[len(history)-30:]
 			}
@@ -905,7 +918,11 @@ func (d Deps) channelTools() []tool {
 				if who == bus.Human {
 					who = "you (the human)"
 				}
-				fmt.Fprintf(&b, "%s: %s\n", who, m.Text)
+				replies := ""
+				if n := d.Bus.ReplyCount(ch, m.ID); n > 0 && a.Thread == 0 {
+					replies = fmt.Sprintf(" (%d in thread %d)", n, m.ID)
+				}
+				fmt.Fprintf(&b, "%s%s: %s\n", who, replies, m.Text)
 			}
 			return untrusted.Wrap("channel "+ch, b.String()), nil
 		},
@@ -935,8 +952,12 @@ func (d Deps) channelTools() []tool {
 			if ch == "" {
 				ch = d.Channel
 			}
+			thread := d.Thread
+			if ch != d.Channel {
+				thread = 0 // this turn's thread is not in that channel
+			}
 			posted, err := d.Bus.Post(bus.Message{
-				Channel: ch, Thread: d.Thread, Author: d.Agent.ID, Text: a.Text,
+				Channel: ch, Thread: thread, Author: d.Agent.ID, Text: a.Text,
 			})
 			if err != nil {
 				return "", err

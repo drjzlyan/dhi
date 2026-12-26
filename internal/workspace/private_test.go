@@ -20,6 +20,10 @@ func TestPrivate(t *testing.T) {
 		".dhi/episodes/bo/x.json":            true,
 		".dhi/agents/bo/runs/1.jsonl":        true,
 		".DHI/Memory/Agents/BO/notes.md":     true, // the same file on a Mac
+		".dhi/channels/dm/bo.jsonl":          true,
+		".dhi/channels/meta.json":            true,
+		".dhi/exports/bo-t1.md":              true,
+		".dhi/traces/fix.jsonl":              true,
 		".dhi/memory/user-lessons.json":      false,
 		".dhi/agents/bo.toml":                false,
 		".dhi/agents/bo/runs-notes":          false,

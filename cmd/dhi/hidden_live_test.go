@@ -41,14 +41,15 @@ func TestChildrenCannotReadAgentMemory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	secrets := []string{".dhi/memory/agents/bo/notes.md", ".dhi/episodes/bo/x.json", ".dhi/agents/bo/runs/1.jsonl"}
+	secrets := []string{".dhi/memory/agents/bo/notes.md", ".dhi/episodes/bo/x.json", ".dhi/agents/bo/runs/1.jsonl",
+		".dhi/channels/dm/bo.jsonl", ".dhi/channels/meta.json", ".dhi/exports/bo-t1.md", ".dhi/traces/fix.jsonl"}
 	for _, s := range secrets {
 		write(s, "BOSECRET")
 	}
 	write("a.txt", "one")
 	write(".dhi/agents/bo.toml", "manifest")
 	write(".dhi/memory/user-lessons.json", "[]")
-	write(".dhi/.gitignore", "memory/\nepisodes/\nagents/*/runs/\ntasks/\nreviews/\nsessions/\ntmp/\ncache/\n")
+	write(".dhi/.gitignore", "memory/\nepisodes/\nagents/*/runs/\nchannels/\nexports/\ntraces/\ntasks/\nreviews/\nsessions/\ntmp/\ncache/\n")
 	write(".dhi/workspace.toml", "schema = 1\n[members.shop]\npath = \".\"\n")
 	if err := os.MkdirAll(extra, 0o755); err != nil {
 		t.Fatal(err)

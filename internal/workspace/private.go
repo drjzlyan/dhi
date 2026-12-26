@@ -5,14 +5,17 @@ import (
 	"strings"
 )
 
-// privatePaths hold what one agent remembers and did: its memory, its open
-// work and its run logs. Agents reach their own through DHI's tools, never
-// as files (ADR-0056). "*" stands for one path element. Every entry is a
+// privatePaths hold what one agent remembers, did and was told: its memory,
+// open work, run logs and chats, and what you exported of them. Agents reach
+// what is theirs through DHI's tools, never as files (ADR-0056, ADR-0058). "*" stands for one path element. Every entry is a
 // path git ignores: hiding a tracked file would look like a deletion.
 var privatePaths = []string{
 	DirMemory + "/agents",
 	DHIDir + "/episodes",
 	DirAgents + "/*/runs",
+	DirChannels, // meta.json holds the text of edited messages
+	DHIDir + "/exports",
+	DHIDir + "/traces",
 }
 
 // PrivatePaths are the paths no agent process may read, under root.
