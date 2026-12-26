@@ -30,6 +30,9 @@ func (sp SettingProposal) lines(w int) []string {
 		}
 		return out
 	}
+	if sp.Layer == setprop.LayerInstall {
+		return sp.installLines(wrap)
+	}
 	if sp.Layer == setprop.LayerProject {
 		out := []string{"project brief · " + strings.TrimPrefix(sp.Key, "project."), "  now:"}
 		out = append(out, wrap("    ", old)...)
@@ -66,6 +69,10 @@ func (m *Model) pendingSettings() []SettingProposal {
 // applySetting writes the one key into the proposal's layer, reloads the
 // live config, and records the approval.
 func (m *Model) applySetting(sp SettingProposal) {
+	if sp.Layer == setprop.LayerInstall {
+		m.openInstall(sp)
+		return
+	}
 	if sp.Layer == setprop.LayerProject {
 		m.applyBriefProposal(sp)
 		return
@@ -97,6 +104,10 @@ func (m *Model) applySetting(sp SettingProposal) {
 func (m *Model) rejectSetting(sp SettingProposal) {
 	if err := m.d.SetProps.Resolve(sp.ID, setprop.StatusRejected); err != nil {
 		m.flash = "failed: " + err.Error()
+		return
+	}
+	if sp.Layer == setprop.LayerInstall {
+		m.flash = "said no: " + sp.title() + " — agents will not ask again"
 		return
 	}
 	m.flash = "rejected the " + sp.Key + " proposal"

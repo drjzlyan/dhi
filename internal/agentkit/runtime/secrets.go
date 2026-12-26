@@ -95,6 +95,16 @@ func (r *Runtime) skillSuggest(agentID string) func(ctx context.Context, entry, 
 	}
 }
 
+// toolSuggest binds the suggesting agent to the tool_suggest seam.
+func (r *Runtime) toolSuggest(agentID string) func(ctx context.Context, name, reason string) (string, error) {
+	if r.cfg.ToolSuggest == nil {
+		return nil
+	}
+	return func(ctx context.Context, name, reason string) (string, error) {
+		return r.cfg.ToolSuggest(ctx, agentID, name, reason)
+	}
+}
+
 // wsRoot is the workspace root ("" without one), whose own secrets come
 // before the global ones.
 func (r *Runtime) wsRoot() string {

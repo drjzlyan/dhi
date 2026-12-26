@@ -5,7 +5,8 @@
 - The user decided: an agent reads group chats and its own direct messages, never another agent's. `bus.MayRead` is the rule; any new way to show chat text to an agent must ask it.
 - All of `.dhi/channels`, `exports` and `traces` is hidden from children, so `channel_read` is the only way in. It takes a `thread` now. `episode.Private` keeps a private chat's words out of hand-offs.
 - A PR opened from a direct message is reviewed in the team's channel, else `#general` (`prOpened`): in an agent's own chat `targets` wakes only that agent.
-- Next: agents suggest tools to install; then "your virtual office" in the README with new recordings.
+- F-217: `tool_suggest` records a `setprop` proposal on layer `install`; `cmd/dhi/toolsuggest.go` resolves names against `hosttools.Tools` and `install.Vendors` only. The command is worked out again when the user says yes, never read from the proposal file.
+- Next: "your virtual office" in the README with new recordings.
 
 ### Session 78 (F-214, F-215; branch `private-memory`)
 

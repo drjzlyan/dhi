@@ -1,6 +1,7 @@
 package dhitools
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -65,5 +66,26 @@ func TestProjectUpdateProposesABriefField(t *testing.T) {
 	}
 	if out, isErr := call(h, t, "project_update", `{"field":"budget","text":"x","rationale":"r"}`); !isErr {
 		t.Fatalf("unknown field accepted: %q", out)
+	}
+}
+
+func TestToolSuggestAsksTheHuman(t *testing.T) {
+	f, m := newFixture(t)
+	asked := ""
+	h := Deps{Agent: m, Bus: f.bus, Approvals: f.approvals, Channel: "#general",
+		ToolSuggest: func(_ context.Context, name, reason string) (string, error) {
+			asked = name + "|" + reason
+			return "brew install gopls", nil
+		}}.Handler()
+	out, isErr := call(h, t, "tool_suggest", `{"name":"gopls","reason":"finding callers."}`)
+	if isErr || asked != "gopls|finding callers." || !strings.Contains(out, "only if the human says yes") {
+		t.Fatalf("%q %v asked %q", out, isErr, asked)
+	}
+	msgs := f.bus.History("#general", 0)
+	if len(msgs) != 1 || !strings.Contains(msgs[0].Text, "gopls — finding callers. That would be: brew install gopls.") {
+		t.Fatalf("%+v", msgs)
+	}
+	if _, isErr := call(h, t, "tool_suggest", `{"name":"gopls"}`); !isErr {
+		t.Error("a suggestion without a reason")
 	}
 }

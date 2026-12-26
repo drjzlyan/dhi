@@ -1134,6 +1134,7 @@ func (r *Runtime) toolDeps(e *entry, trigger bus.Message, tt turnTools, gate fun
 		SecretEnv:    r.secretEnv(e.m.ID),
 		SkillSearch:  r.cfg.SkillSearch,
 		SkillSuggest: r.skillSuggest(e.m.ID),
+		ToolSuggest:  r.toolSuggest(e.m.ID),
 		Forge:        r.cfg.Forge,
 		SetProps:     r.cfg.SetProps,
 		SettingCheck: r.cfg.SettingCheck,
@@ -1263,6 +1264,9 @@ func (r *Runtime) cliPromptMode(ctx context.Context, e *entry, trigger bus.Messa
 	grounding += "\n4. If the sandbox blocks you (\"Operation not permitted\"), call permission_request for exactly what you need. Do not give up or work around it: the human decides access, and a workaround hides what you needed."
 	grounding += "\n5. Finish by saying what changed, how you checked it (the command you ran and what it showed), and what is still open or blocked. The human decides what to review from that, so an unchecked change must say it is unchecked."
 	grounding += "\n6. " + untrusted.Rule
+	if r.cfg.ToolSuggest != nil {
+		grounding += "\nWould a program or a company's integration make this work clearly better? Call tool_suggest, once. The human installs it; you never do."
+	}
 	grounding += r.secretsLine(e.m.ID)
 	// Stable sections first (they cache), volatile after (F-065); each
 	// carries its priority for the prompt budget (F-078).

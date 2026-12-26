@@ -6,6 +6,7 @@ import (
 
 	"github.com/drjzlyan/dhi/internal/agentkit/bus"
 	"github.com/drjzlyan/dhi/internal/agentkit/forge"
+	"github.com/drjzlyan/dhi/internal/agentkit/setprop"
 	"github.com/drjzlyan/dhi/internal/agentkit/skillprop"
 	"github.com/drjzlyan/dhi/internal/tui/kit"
 	"github.com/drjzlyan/dhi/internal/tui/theme"
@@ -86,7 +87,7 @@ func (m *Model) proposalsKey(key string) bool {
 			return true
 		}
 		if it.kind == "setting" {
-			m.openDisplayDialog("proposed setting — "+it.set.Key, it.set.lines(m.displayText()))
+			m.openDisplayDialog("proposal — "+it.set.title(), it.set.lines(m.displayText()))
 		} else {
 			m.openDisplayDialog(fmt.Sprintf("%s v%d", it.tool.Name, it.tool.Version), toolLines(it.tool))
 		}
@@ -234,6 +235,9 @@ func (m *Model) propLine(it propItem, selected bool, w int) string {
 			theme.TextDim().Render(clip(p.Reason, max(w-66, 16)))
 	case "setting":
 		sp := it.set
+		if sp.Layer == setprop.LayerInstall {
+			return m.installLine(*sp, lead, nameStyle.Render(padTo(clip(sp.title(), 25), 26)), w)
+		}
 		return lead + theme.WarningText().Render(theme.GlyphDiamond) + " " + nameStyle.Render(padTo(sp.Key, 26)) +
 			theme.TextMuted().Render(sp.Old) + " → " + theme.SuccessText().Render(sp.New) +
 			theme.Hint().Render("  by "+sp.Agent)
