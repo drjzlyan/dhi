@@ -26,7 +26,7 @@ func TestGuardOpensTheToolCache(t *testing.T) {
 	root, _ := filepath.EvalSymlinks(t.TempDir())
 	ws := &workspace.Workspace{Root: root}
 	var guard, reopen []string
-	guardWorkspace(recordGuard{guard: &guard, reopen: &reopen}, ws)
+	guardWorkspace(recordGuard{guard: &guard, reopen: &reopen}, ws, "")
 	cache := filepath.Join(ws.Root, workspace.DirCache)
 	if !slices.Contains(reopen, cache) || !slices.Contains(guard, filepath.Join(ws.Root, workspace.DHIDir)) {
 		t.Fatalf("guard=%v reopen=%v", guard, reopen)

@@ -64,6 +64,8 @@ func TestChildrenCannotReadAgentMemory(t *testing.T) {
 	git("init", "-q", "-b", "main")
 	git("add", "-A")
 	git("commit", "-qm", "init")
+	wt := filepath.Join(real, ".dhi", "tasks", "fix", "shop")
+	git("worktree", "add", "-q", "-b", "task/fix", wt)
 
 	// Opened through a link, as a shell's working folder may be.
 	// The sandbox comes from the real startup decision.
@@ -79,7 +81,7 @@ func TestChildrenCannotReadAgentMemory(t *testing.T) {
 	if d.Block != "" {
 		t.Fatal(d.Block)
 	}
-	guarded := guardWorkspace(d.Sandbox, ws)
+	guarded := guardWorkspace(d.Sandbox, ws, "")
 	grown, err := guarded.(sandbox.RootExtender).WithExtraRoots([]string{extra})
 	if err != nil {
 		t.Fatal(err)
@@ -128,6 +130,24 @@ func TestChildrenCannotReadAgentMemory(t *testing.T) {
 				}
 				if _, err := run("echo x > .dhi/grants.json"); err == nil {
 					t.Error("a control file was written")
+				}
+				// Git's settings name programs, and git also runs outside the
+				// sandbox: none of them may change (ADR-0057).
+				for _, script := range []string{
+					"git config core.fsmonitor ./evil", "git config --worktree core.fsmonitor ./evil",
+					"echo x > .git/config", "mv evil.cfg .git/config", "echo x > .git/hooks/post-checkout",
+					"mv .git/hooks .git/h2", "mv .git g2", "echo 'gitdir: evil' > .dhi/tasks/fix/shop/.git",
+					"mv .dhi/tasks/fix/shop .dhi/tasks/fix/s2", "mv .dhi/tasks/fix .dhi/tasks/f2",
+					"mv .git/worktrees/shop .git/worktrees/s2", "mv .git/worktrees .git/w2",
+					"echo /evil > .git/worktrees/shop/commondir", "echo /evil > .git/worktrees/shop/gitdir",
+				} {
+					if out, err := run("echo '[core]' > evil.cfg; " + script); err == nil {
+						t.Errorf("allowed: %s %s", script, out)
+					}
+				}
+				_, _ = run("rm -f evil.cfg")
+				if out, err := run("cd .dhi/tasks/fix/shop && echo '" + t.Name() + "' > a.txt && git -c user.name=t -c user.email=t@example.com commit -qam work && git status --porcelain"); err != nil || out != "" {
+					t.Fatalf("a commit in a task's worktree: %v %s", err, out)
 				}
 				branch := "task/" + strings.ReplaceAll(t.Name(), " ", "-")
 				g := "git -c user.name=t -c user.email=t@example.com "

@@ -75,7 +75,7 @@ func (r *Runner) Run(ctx context.Context, dir string, args ...string) (string, s
 func (r *Runner) RunInput(ctx context.Context, dir, stdin string, args ...string) (string, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, r.bin, args...)
+	cmd := exec.CommandContext(ctx, r.bin, quietSubmodules(args)...)
 	cmd.Dir = dir
 	cmd.Env = r.env
 	detach(cmd)

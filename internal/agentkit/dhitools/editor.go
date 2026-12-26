@@ -256,6 +256,9 @@ func (d Deps) editorTools() []tool {
 					return "", fmt.Errorf("editor unavailable (no editor surface this session)")
 				}
 				p := dec.(applyPlan)
+				if err := d.editable(p.path); err != nil { // the card may have waited
+					return "", err
+				}
 				if err := d.Editor.Apply(ctx, p.path, p.old, p.new, p.all); err != nil {
 					return "", err
 				}
@@ -334,6 +337,9 @@ func (d Deps) lspTools() []tool {
 					return "", fmt.Errorf("editor unavailable (no editor surface this session)")
 				}
 				p := dec.(lspPlan)
+				if err := d.editable(p.path); err != nil { // the card may have waited
+					return "", err
+				}
 				text, err := d.Editor.LSP(ctx, p.op, p.path, p.line, p.col, p.arg)
 				if err != nil {
 					return "", err

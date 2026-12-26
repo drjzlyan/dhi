@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -21,7 +22,8 @@ type Bubblewrap struct {
 	guard        []string // read-only binds over rw subtrees (Guarded)
 	reopen       []string // writable binds inside a guard
 	hide         []string // empty read-only mounts over private paths (Hider)
-	missing      bool     // bwrap was not installed at launch: look it up per spawn
+	pin          func() []string
+	missing      bool // bwrap was not installed at launch: look it up per spawn
 }
 
 // bwrapSystemDirs are re-bound read-only so linked binaries, loaders,
@@ -83,7 +85,7 @@ func (b *Bubblewrap) WithExtraRoots(rw []string) (Sandbox, error) {
 	if err != nil {
 		return nil, err
 	}
-	nb.guard, nb.reopen, nb.hide, nb.missing = b.guard, b.reopen, b.hide, b.missing
+	nb.guard, nb.reopen, nb.hide, nb.pin, nb.missing = b.guard, b.reopen, b.hide, b.pin, b.missing
 	return nb, nil
 }
 
@@ -102,6 +104,38 @@ func (b *Bubblewrap) WithHidden(paths []string) (Sandbox, error) {
 	nb := *b
 	nb.hide = append([]string(nil), paths...)
 	return &nb, nil
+}
+
+// WithPinned implements Pinner.
+func (b *Bubblewrap) WithPinned(list func() []string) (Sandbox, error) {
+	nb := *b
+	nb.pin = list
+	return &nb, nil
+}
+
+// pinArgs mount each pinned path on itself: a mount point cannot be
+// renamed or removed. A folder outside the guarded trees comes before them,
+// because its mount would cover theirs; the rest comes after.
+func (b *Bubblewrap) pinArgs() (early, late []string) {
+	if b.pin == nil {
+		return nil, nil
+	}
+	ps := slices.Clone(b.pin())
+	slices.Sort(ps) // a folder before what it holds
+	var files []string
+	for _, p := range slices.Compact(ps) {
+		fi, err := os.Lstat(p)
+		switch {
+		case err != nil || fi.Mode()&os.ModeSymlink != 0:
+		case !fi.IsDir():
+			files = append(files, "--ro-bind", p, p)
+		case slices.ContainsFunc(b.guard, func(g string) bool { return within(g, p) }):
+			late = append(late, "--bind", p, p)
+		default:
+			early = append(early, "--bind", p, p)
+		}
+	}
+	return early, append(late, files...)
 }
 
 // hideArgs mount the empty folders. Read-only, so a write fails instead of
@@ -195,7 +229,10 @@ func (b *Bubblewrap) args(argv []string, allowNetwork bool) ([]string, error) {
 	for _, r := range b.rw {
 		out = append(out, "--bind", r, r)
 	}
+	early, late := b.pinArgs()
+	out = append(out, early...)
 	out = append(out, b.guardArgs()...)
+	out = append(out, late...)
 	out = append(out, b.credentialMasks()...)
 	out = append(out, b.hideArgs()...)
 	// The namespace's own root is a tmpfs holding the mount points: left

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -19,6 +20,9 @@ import (
 // maxReadBytes bounds one read so an agent cannot pull a huge file into
 // the model context; the refusal names the cap and the fix (use search).
 const maxReadBytes = 1 << 20 // 1 MiB
+
+// maxPatchBytes bounds the file one patch loads.
+const maxPatchBytes = 64 << 20
 
 // maxGlobMatches bounds a glob result so a broad pattern cannot flood a
 // turn; the refusal names the cap.
@@ -36,12 +40,14 @@ type globArgs struct {
 // path refuses BEFORE the approval gate (no human prompt for a schema
 // error), and exec never re-resolves (no TOCTOU on the jail decision).
 type writePlan struct {
-	path, abs, content string
+	path, content string
+	at            sandbox.Spot
 }
 
 type patchPlan struct {
-	path, abs, old, new string
-	all                 bool
+	path, old, new string
+	at             sandbox.Spot
+	all            bool
 }
 
 // fsTools is the filesystem read surface (F-030 P1): paths are VPaths
@@ -69,22 +75,14 @@ func (d Deps) fsTools() []tool {
 			return a, nil
 		},
 		exec: func(_ context.Context, dec any) (string, error) {
-			abs, err := d.resolveVPath(dec.(readArgs).Path)
+			at, err := d.resolveVPath(dec.(readArgs).Path)
 			if err != nil {
 				return "", err
 			}
-			info, err := os.Stat(abs)
-			if err != nil {
-				return "", fmt.Errorf("%s: %w", dec.(readArgs).Path, err)
-			}
-			if info.IsDir() {
+			if info, err := os.Stat(at.Abs()); err == nil && info.IsDir() {
 				return "", fmt.Errorf("%s is a directory (use list)", dec.(readArgs).Path)
 			}
-			if info.Size() > maxReadBytes {
-				return "", fmt.Errorf("%s is %d bytes (over the %d-byte read cap; use workspace_search)",
-					dec.(readArgs).Path, info.Size(), maxReadBytes)
-			}
-			data, err := os.ReadFile(abs)
+			data, err := at.ReadFile(maxReadBytes)
 			if err != nil {
 				return "", fmt.Errorf("%s: %w", dec.(readArgs).Path, err)
 			}
@@ -108,11 +106,11 @@ func (d Deps) fsTools() []tool {
 			return a, nil
 		},
 		exec: func(_ context.Context, dec any) (string, error) {
-			abs, err := d.resolveVPath(dec.(readArgs).Path)
+			at, err := d.resolveVPath(dec.(readArgs).Path)
 			if err != nil {
 				return "", err
 			}
-			entries, err := os.ReadDir(abs)
+			entries, err := at.ReadDir()
 			if err != nil {
 				return "", fmt.Errorf("%s: %w", dec.(readArgs).Path, err)
 			}
@@ -203,33 +201,23 @@ func (d Deps) fsTools() []tool {
 			if strings.TrimSpace(a.Path) == "" {
 				return nil, fmt.Errorf("path is required")
 			}
-			abs, err := d.resolveVPath(a.Path)
+			at, err := d.resolveVPath(a.Path)
 			if err != nil {
 				return nil, err
 			}
-			return writePlan{path: a.Path, abs: abs, content: a.Content}, nil
+			return writePlan{path: a.Path, at: at, content: a.Content}, nil
 		},
 		exec: func(_ context.Context, dec any) (string, error) {
 			p := dec.(writePlan)
-			// The approval may have waited: the path must still lead there.
-			if err := d.unmoved(p.path, p.abs); err != nil {
-				return "", err
-			}
-			if info, err := os.Stat(p.abs); err == nil && info.IsDir() {
-				return "", fmt.Errorf("%s is a directory", p.path)
-			}
-			if err := os.MkdirAll(filepath.Dir(p.abs), 0o755); err != nil {
-				return "", fmt.Errorf("%s: %w", p.path, err)
-			}
 			content := p.content
 			// A NEW file gets the team's copyright header (F-042); an
 			// existing file is overwritten exactly as given.
 			if cv := d.conv(); cv != nil {
-				if _, err := os.Stat(p.abs); os.IsNotExist(err) {
-					content = cv.Copyright.EnsureHeader(p.abs, content, time.Now())
+				if _, err := os.Lstat(p.at.Abs()); os.IsNotExist(err) {
+					content = cv.Copyright.EnsureHeader(p.at.Abs(), content, time.Now())
 				}
 			}
-			if err := os.WriteFile(p.abs, []byte(content), 0o644); err != nil {
+			if err := p.at.WriteFile([]byte(content), 0o644); err != nil {
 				return "", fmt.Errorf("%s: %w", p.path, err)
 			}
 			return fmt.Sprintf("wrote %s (%d bytes)", p.path, len(content)), nil
@@ -257,19 +245,15 @@ func (d Deps) fsTools() []tool {
 			if a.Old == "" {
 				return nil, fmt.Errorf("old text is required (empty `old` would match everywhere)")
 			}
-			abs, err := d.resolveVPath(a.Path)
+			at, err := d.resolveVPath(a.Path)
 			if err != nil {
 				return nil, err
 			}
-			return patchPlan{path: a.Path, abs: abs, old: a.Old, new: a.New, all: a.ReplaceAll}, nil
+			return patchPlan{path: a.Path, at: at, old: a.Old, new: a.New, all: a.ReplaceAll}, nil
 		},
 		exec: func(_ context.Context, dec any) (string, error) {
 			p := dec.(patchPlan)
-			// The approval may have waited: the path must still lead there.
-			if err := d.unmoved(p.path, p.abs); err != nil {
-				return "", err
-			}
-			data, err := os.ReadFile(p.abs)
+			data, err := p.at.ReadFile(maxPatchBytes)
 			if err != nil {
 				return "", fmt.Errorf("%s: %w", p.path, err)
 			}
@@ -287,7 +271,7 @@ func (d Deps) fsTools() []tool {
 			} else {
 				replaced = strings.Replace(content, p.old, p.new, 1)
 			}
-			if err := os.WriteFile(p.abs, []byte(replaced), 0o644); err != nil {
+			if err := p.at.WriteFile([]byte(replaced), 0o644); err != nil {
 				return "", fmt.Errorf("%s: %w", p.path, err)
 			}
 			return fmt.Sprintf("patched %s (%d replacement(s))", p.path, count), nil
@@ -302,50 +286,63 @@ func (d Deps) fsTools() []tool {
 // The result is the real path. These tools run in DHI, outside the sandbox,
 // so a link an agent made must not lead them out of the workspace or into
 // another agent's memory (ADR-0056).
-func (d Deps) resolveVPath(p string) (string, error) {
+func (d Deps) resolveVPath(p string) (sandbox.Spot, error) {
 	abs, err := d.mapVPath(p)
 	if err != nil {
-		return "", err
+		return sandbox.Spot{}, err
 	}
 	return d.reachable(p, abs)
 }
 
-// reachable is the real path behind abs when agents may open it.
-func (d Deps) reachable(p, abs string) (string, error) {
-	roots := []string{filepath.Join(d.WS.Root, workspace.DHIDir)}
+// reachable is the real place behind abs when agents may open it.
+func (d Deps) reachable(p, abs string) (sandbox.Spot, error) {
+	dhi := filepath.Join(d.WS.Root, workspace.DHIDir)
+	roots := []string{dhi, filepath.Join(dhi, "sessions")}
 	for _, m := range d.WS.Members() {
 		roots = append(roots, m.Path)
 	}
 	for _, r := range d.MemberRoots {
 		roots = append(roots, r)
 	}
-	var exist []string
-	for _, r := range roots {
-		if _, err := os.Stat(r); err == nil {
-			exist = append(exist, r)
-		}
-	}
-	jail, err := sandbox.NewJail(exist...)
+	jail, err := sandbox.NewJail(slices.DeleteFunc(roots, func(r string) bool {
+		_, err := os.Stat(r)
+		return err != nil
+	})...)
 	if err != nil {
-		return "", err
+		return sandbox.Spot{}, err
 	}
-	root, rel, ok := jail.Root(abs)
+	// The narrowest root counts: a link in a task's worktree or a session
+	// must not reach DHI's own files, which share the .dhi folder.
+	root, rel, ok := jail.Narrowest(abs)
 	if !ok {
-		return "", fmt.Errorf("%s leads outside the workspace", p)
+		return sandbox.Spot{}, fmt.Errorf("%s leads outside the workspace", p)
 	}
-	real := filepath.Join(root, rel)
-	if d.WS.Private(real) {
-		return "", fmt.Errorf("%s is an agent's own memory or run log; use memory_recall for yours", p)
+	at := sandbox.Spot{Root: root, Rel: rel}
+	if d.WS.Private(at.Abs()) {
+		return sandbox.Spot{}, fmt.Errorf("%s is an agent's own memory or run log; use memory_recall for yours", p)
 	}
-	return real, nil
+	control := dhi
+	if r, err := filepath.EvalSymlinks(dhi); err == nil {
+		control = r
+	}
+	if root == control && !named(abs, dhi, control, roots) {
+		return sandbox.Spot{}, fmt.Errorf("%s is a link to DHI's own files", p)
+	}
+	return at, nil
 }
 
-// unmoved refuses a checked path that has since become a link elsewhere.
-func (d Deps) unmoved(p, abs string) error {
-	if real, err := d.reachable(p, abs); err != nil || real != abs {
-		return fmt.Errorf("%s changed after it was checked; try again", p)
+// named reports whether abs, as written, points into DHI's folder itself
+// and not into a narrower root there.
+func named(abs, dhi, control string, roots []string) bool {
+	if !within(dhi, abs) && !within(control, abs) {
+		return false
 	}
-	return nil
+	for _, r := range roots {
+		if r != dhi && within(dhi, r) && within(r, abs) {
+			return false
+		}
+	}
+	return true
 }
 
 func (d Deps) mapVPath(p string) (string, error) {

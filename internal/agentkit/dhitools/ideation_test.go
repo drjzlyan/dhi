@@ -175,19 +175,20 @@ func TestIdeationFilesDoNotFollowLinksOut(t *testing.T) {
 	if err := os.WriteFile(key, []byte("KEY"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for name, to := range map[string]string{"key.md": key, "new.md": key + ".new"} {
+	for name, to := range map[string]string{"key.md": key, "new.md": key + ".new", "ctl.md": filepath.Join(f.ws.Root, ".dhi", "workspace.toml")} {
 		if err := os.Symlink(to, filepath.Join(st.DirFor(id), name)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	h := Deps{Agent: m, WS: f.ws, Sessions: st, Approvals: f.approvals}.Handler()
-	for tool, args := range map[string]string{
-		"ideation_read":   `{"session":"` + id + `","path":"key.md"}`,
-		"artifact_edit":   `{"session":"` + id + `","path":"key.md","content":"x"}`,
-		"artifact_create": `{"session":"` + id + `","path":"new.md","content":"x"}`,
+	for _, c := range [][2]string{
+		{"ideation_read", `{"session":"` + id + `","path":"key.md"}`},
+		{"artifact_edit", `{"session":"` + id + `","path":"key.md","content":"x"}`},
+		{"artifact_edit", `{"session":"` + id + `","path":"ctl.md","content":"x"}`},
+		{"artifact_create", `{"session":"` + id + `","path":"new.md","content":"x"}`},
 	} {
-		if out, isErr := call(h, t, tool, args); !isErr || strings.Contains(out, "KEY") {
-			t.Errorf("%s followed the link: %s", tool, out)
+		if out, isErr := call(h, t, c[0], c[1]); !isErr || strings.Contains(out, "KEY") {
+			t.Errorf("%s %s followed the link: %s", c[0], c[1], out)
 		}
 	}
 	if b, _ := os.ReadFile(key); string(b) != "KEY" {

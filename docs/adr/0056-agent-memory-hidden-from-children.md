@@ -16,7 +16,8 @@ made in the workspace led it to any file you can read, outside the sandbox.
 2. Only paths git ignores are hidden. On Linux a hidden folder looks empty, so a tracked file would look deleted.
 3. Seatbelt: a deny after the broad read rule, names still visible. Bubblewrap: an empty read-only mount.
 4. DHI's served file, ideation, editor and language-server tools check the real path. It must lie in the
-   workspace and not in a hidden folder.
+   workspace and not in a hidden folder. File tools then walk to it one folder at a time and refuse a link,
+   because an agent can swap a folder after the check.
 5. Every sandbox rule names both the path DHI was opened with and the real one. Seatbelt matches real paths,
    so on macOS agents could not write anything when DHI was opened through a link; bubblewrap binds the
    path as named, so covering only the real one would leave the other open.

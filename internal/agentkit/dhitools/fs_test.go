@@ -346,7 +346,7 @@ func TestFSToolsStayInTheWorkspace(t *testing.T) {
 	writeFile(t, private, "notes.md", "BOSECRET")
 	for name, to := range map[string]string{
 		"key": filepath.Join(outside, "id_rsa"), "out": outside, "new": filepath.Join(outside, "new"),
-		"mem": private, "inside": filepath.Join(dir, "real.txt"),
+		"ctl": filepath.Join(f.ws.Root, ".dhi", "workspace.toml"), "mem": private, "inside": filepath.Join(dir, "real.txt"),
 	} {
 		if err := os.Symlink(to, filepath.Join(dir, name)); err != nil {
 			t.Fatal(err)
@@ -357,6 +357,7 @@ func TestFSToolsStayInTheWorkspace(t *testing.T) {
 		{"read", `{"path":"api/key"}`}, {"read", `{"path":"api/out/id_rsa"}`}, {"list", `{"path":"api/out"}`},
 		{"read", `{"path":"api/mem/notes.md"}`}, {"read", `{"path":".dhi/memory/agents/bo/notes.md"}`},
 		{"list", `{"path":".dhi/memory/agents"}`},
+		{"read", `{"path":"api/ctl"}`}, {"write", `{"path":"api/ctl","content":"x"}`}, // the card would name api/ctl
 		{"write", `{"path":"api/new","content":"x"}`}, {"write", `{"path":"api/key","content":"x"}`},
 		{"patch", `{"path":"api/key","old":"KEY","new":"x"}`},
 		{"editor_open", `{"paths":["api/real.txt","api/key"]}`}, {"editor_reveal", `{"path":"api/key"}`},
@@ -368,6 +369,9 @@ func TestFSToolsStayInTheWorkspace(t *testing.T) {
 			t.Errorf("%s %s went through: %s", c[0], c[1], out)
 		}
 	}
+	if out, isErr := call(h, t, "read", `{"path":".dhi/workspace.toml"}`); isErr {
+		t.Errorf("a shared DHI file asked for by name: %s", out)
+	}
 	if out, isErr := call(h, t, "read", `{"path":"api/inside"}`); isErr || out != "fine" {
 		t.Errorf("a link inside the workspace must work: %q", out)
 	}
@@ -376,6 +380,48 @@ func TestFSToolsStayInTheWorkspace(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(outside, "new")); err == nil {
 		t.Error("a file was made outside the workspace")
+	}
+}
+
+// The human's yes is for the file they saw, not for a link put there since.
+func TestWriteAfterASwapIsRefused(t *testing.T) {
+	f, m := newFixture(t, "write", "patch")
+	dir, outside := memberDir(t, f.ws, "api"), t.TempDir()
+	writeFile(t, outside, "a.txt", "KEY")
+	h := Deps{Agent: m, WS: f.ws, Approvals: f.approvals}.Handler()
+	for i, c := range [][2]string{
+		{"write", `{"path":"api/sub%/a.txt","content":"x"}`}, {"patch", `{"path":"api/sub%/a.txt","old":"KEY","new":"x"}`},
+	} {
+		sub := filepath.Join(dir, "sub"+string(rune('0'+i)))
+		if err := os.Mkdir(sub, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, sub, "a.txt", "KEY")
+		type result struct {
+			out   string
+			isErr bool
+		}
+		done := make(chan result, 1)
+		go func() {
+			out, isErr, _ := h.CallTool(context.Background(), c[0], json.RawMessage(strings.ReplaceAll(c[1], "%", string(rune('0'+i)))))
+			done <- result{out, isErr}
+		}()
+		for n := 0; len(f.approvals.List()) == 0 && n < 100; n++ {
+			sleepTick()
+		}
+		if err := os.Rename(sub, sub+"-old"); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(outside, sub); err != nil {
+			t.Fatal(err)
+		}
+		f.approvals.Resolve(f.approvals.List()[0].ID, true)
+		if r := <-done; !r.isErr {
+			t.Errorf("%s went through after the swap: %s", c[0], r.out)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(outside, "a.txt")); string(b) != "KEY" {
+		t.Error("the file outside was changed")
 	}
 }
 

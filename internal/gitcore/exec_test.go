@@ -84,7 +84,7 @@ func TestRunReportsStderrOnFailure(t *testing.T) {
 	if !strings.Contains(err.Error(), "not a git repository") {
 		t.Errorf("error lacks stderr detail: %v", err)
 	}
-	if lines := readLog(t, log); len(lines) != 1 || lines[0] != "status --porcelain" {
+	if lines := readLog(t, log); len(lines) != 1 || lines[0] != "status --ignore-submodules=dirty --porcelain" {
 		t.Errorf("logged args = %v", lines)
 	}
 }

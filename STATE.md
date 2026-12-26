@@ -1,11 +1,12 @@
 # STATE — current position
 
-### Session 78 (F-214; branch `private-memory`)
+### Session 78 (F-214, F-215; branch `private-memory`)
 
 - PR #44 is merged. `workspace.PrivatePaths` lists what no child may read; add only paths git ignores. `guardWorkspace` applies it, `Workspace.Private` is the check for tools that run inside DHI.
-- `dhitools.resolveVPath` returns the real path and refuses links that leave the workspace. New file tools must use it. Sandbox rules go through `sandbox.WithReal` (both names of a linked path).
+- `dhitools.resolveVPath` returns a `sandbox.Spot`. New file tools must read and write through it, never by name.
+- F-215: `gitcore.SettingsPaths` (read-only) and `PinnedPaths` (cannot be swapped) go through `guardWorkspace`. Tested by `TestChildrenCannotReadAgentMemory`; run it on Linux too (`DHI_LIVE_BWRAP=1`, as a non-root user). Sandbox rules go through `sandbox.WithReal` (both names of a linked path).
 - CI on Linux now allows user namespaces and sets `DHI_LIVE_BWRAP=1`, so the live bubblewrap tests run or fail.
-- The user asked for a patch release, v0.7.1, with this fix and everything on `main`. The fix stays unpushed until they say go, because v0.7.0 has the flaw (`SECURITY.md`: fixes are released as soon as they are ready).
+- The user asked for a patch release, v0.7.1, with this fix and everything on `main`. It fixes flaws v0.7.0 has, so the pull request, the tag and the advisory go out together.
 - Release gotcha: `release.yml` needs a macOS runner; when GitHub has none, rerun the failed job.
 - Next: agents suggest tools to install; then "your virtual office" in the README with new recordings.
 

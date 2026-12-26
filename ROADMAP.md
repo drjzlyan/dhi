@@ -1204,3 +1204,4 @@ Tracker: `docs/gaps.md` (one checkbox per gap; that file is the source of truth)
 - [x] F-213 memory that sticks: "remember that…" is kept at once, for everyone; finished work is not forgotten
 - [ ] Agents suggest tools to install (host tools, official integrations), with your yes
 - [x] F-214 the sandbox hides agents' memory and run logs; DHI's file tools no longer follow links out (ADR-0056)
+- [x] F-215 git settings are yours: agents cannot plant hooks or settings that run outside the sandbox (ADR-0057)

@@ -11,6 +11,7 @@ import (
 	"github.com/drjzlyan/dhi/internal/agentkit/untrusted"
 	"github.com/drjzlyan/dhi/internal/ideation"
 	"github.com/drjzlyan/dhi/internal/mcp"
+	"github.com/drjzlyan/dhi/internal/sandbox"
 )
 
 // ideationTools is the ideation surface (F-030 P1, extended by F-033):
@@ -57,14 +58,7 @@ func (d Deps) ideationTools() []tool {
 			parse: d.parseArtifact(),
 			exec: func(_ context.Context, dec any) (string, error) {
 				p := dec.(artifactPlan)
-				info, err := os.Stat(p.abs)
-				if err != nil {
-					return "", fmt.Errorf("%s: %w", p.rel, err)
-				}
-				if info.Size() > maxReadBytes {
-					return "", fmt.Errorf("%s is %d bytes (over the %d-byte read cap)", p.rel, info.Size(), maxReadBytes)
-				}
-				data, err := os.ReadFile(p.abs)
+				data, err := p.at.ReadFile(maxReadBytes)
 				if err != nil {
 					return "", fmt.Errorf("%s: %w", p.rel, err)
 				}
@@ -193,11 +187,11 @@ func (d Deps) parseArtifact() func(json.RawMessage) (any, error) {
 			return nil, fmt.Errorf("unknown artifact %q in %s", rel, a.Session)
 		}
 		// Agents can write in the session folders, so a link may sit there.
-		abs, err := d.reachable(rel, abs)
+		at, err := d.reachable(rel, abs)
 		if err != nil {
 			return nil, err
 		}
-		return artifactPlan{session: a.Session, rel: rel, abs: abs}, nil
+		return artifactPlan{session: a.Session, rel: rel, at: at}, nil
 	}
 }
 
@@ -224,11 +218,11 @@ func (d Deps) parseArtifactWrite(create bool) func(json.RawMessage) (any, error)
 		if filepath.IsAbs(rel) || strings.Contains(rel, "..") {
 			return nil, fmt.Errorf("path %q must be relative to the session folder", rel)
 		}
-		abs, err := d.reachable(rel, d.Sessions.ArtifactPath(session, rel))
+		at, err := d.reachable(rel, d.Sessions.ArtifactPath(session, rel))
 		if err != nil {
 			return nil, err
 		}
-		_, err = os.Stat(abs)
+		_, err = os.Lstat(at.Abs())
 		exists := err == nil
 		if create && exists {
 			return nil, fmt.Errorf("artifact %q already exists in %s — use artifact_edit", rel, session)
@@ -236,20 +230,14 @@ func (d Deps) parseArtifactWrite(create bool) func(json.RawMessage) (any, error)
 		if !create && !exists {
 			return nil, fmt.Errorf("artifact %q not found in %s — use artifact_create", rel, session)
 		}
-		return artifactWrite{session: session, rel: rel, abs: abs, content: a.Content, create: create}, nil
+		return artifactWrite{session: session, rel: rel, at: at, content: a.Content, create: create}, nil
 	}
 }
 
 // writeArtifact persists content, rescans the session (content-hash
 // status reset is Scan's job) and claims authorship when unclaimed.
 func (d Deps) writeArtifact(w artifactWrite) (string, error) {
-	if err := d.unmoved(w.rel, w.abs); err != nil {
-		return "", err
-	}
-	if err := os.MkdirAll(filepath.Dir(w.abs), 0o755); err != nil {
-		return "", fmt.Errorf("mkdir: %w", err)
-	}
-	if err := os.WriteFile(w.abs, []byte(w.content), 0o644); err != nil {
+	if err := w.at.WriteFile([]byte(w.content), 0o644); err != nil {
 		return "", fmt.Errorf("write: %w", err)
 	}
 	if err := d.Sessions.Scan(w.session); err != nil {
@@ -301,11 +289,13 @@ func renderSession(s ideation.Session) string {
 }
 
 type artifactPlan struct {
-	session, rel, abs string
+	session, rel string
+	at           sandbox.Spot
 }
 
 type artifactWrite struct {
-	session, rel, abs string
-	content           string
-	create            bool
+	session, rel string
+	at           sandbox.Spot
+	content      string
+	create       bool
 }

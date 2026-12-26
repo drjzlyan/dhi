@@ -50,6 +50,9 @@ func PushGuardEnv(env []string, script string) []string {
 		out = append(out, "GIT_CONFIG_KEY_"+strconv.Itoa(n)+"="+k, "GIT_CONFIG_VALUE_"+strconv.Itoa(n)+"="+v)
 		n++
 	}
+	// Tracking is written to .git/config, which agents cannot write; without
+	// this, `git switch -c x origin/main` ends in an error.
+	add("branch.autoSetupMerge", "false")
 	add("hook.dhi-default-branch.event", "pre-push")
 	add("hook.dhi-default-branch.command", script)
 	return append(out, "GIT_CONFIG_COUNT="+strconv.Itoa(n))

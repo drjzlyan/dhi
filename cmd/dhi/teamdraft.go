@@ -82,7 +82,7 @@ func wireTeamDraft(env *wizard.Env, userCfg string, cliLook func(string) (string
 		req.Project, req.Integrations = projectFacts(w), integrationChoices(w.Root)
 		reply, err := agentkitRuntime.AskEngine(ctx, agentkitRuntime.Config{
 			WS: w, Bus: b, Approvals: tools.NewApprovals(),
-			Sandbox: guardWorkspace(decision.Sandbox, w),
+			Sandbox: guardWorkspace(decision.Sandbox, w, decision.Worktrees.Base()),
 			CLIs:    clirun.NewRegistry(cliLook), CLIEnv: hostenv.Env(), CLIEnvFunc: hostenv.Env,
 			Redact: secretRedactor.Func(), PushGuard: pushGuard(w), Spend: budget.Open(w.Root),
 		}, engine, teamgen.Prompt(req, lib))

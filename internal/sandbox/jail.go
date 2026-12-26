@@ -79,6 +79,24 @@ func (j *Jail) Root(path string) (root string, rel string, ok bool) {
 	return "", "", false
 }
 
+// Narrowest is Root for nested roots: the deepest one holding path.
+func (j *Jail) Narrowest(path string) (root, rel string, ok bool) {
+	resolved, valid := j.resolve(path)
+	if !valid {
+		return "", "", false
+	}
+	for _, r := range j.roots {
+		if within(r, resolved) && len(r) > len(root) {
+			root, ok = r, true
+		}
+	}
+	if !ok {
+		return "", "", false
+	}
+	rel, err := filepath.Rel(root, resolved)
+	return root, rel, err == nil
+}
+
 // WithReal returns each path, followed by the real one where a link leads
 // elsewhere. Seatbelt matches real paths and bubblewrap binds a path as
 // named, so every rule about a path must name both.

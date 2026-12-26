@@ -252,7 +252,7 @@ func runTUI() (relaunch bool) {
 	// Clone, fetch and push go through the user's git: their ssh keys,
 	// agent, credential helpers and insteadOf rules (F-112).
 	gitcore.SetNetwork(gitRunner)
-	runRunner = execRunner{envFn: func() []string { return runTmpEnv(hostenv.Env(), ws) }, timeout: 5 * time.Minute, sandbox: guardWorkspace(decision.Sandbox, ws), gitConfig: sandboxGitConfig(ws, gitRunner)}
+	runRunner = execRunner{envFn: func() []string { return runTmpEnv(hostenv.Env(), ws) }, timeout: 5 * time.Minute, sandbox: guardWorkspace(decision.Sandbox, ws, decision.Worktrees.Base()), gitConfig: sandboxGitConfig(ws, gitRunner)}
 	edOpts = append(edOpts, editor.WithSearcher(rgSearcher))
 	if gitRunner != nil {
 		edOpts = append(edOpts, editor.WithGit(gitRunner)) // F-121: diff, hunks, branches, blame
@@ -341,7 +341,7 @@ func runTUI() (relaunch bool) {
 				fmt.Fprintln(os.Stderr, "dhi: default fallback engine set for:", strings.Join(changed, ", "))
 			}
 			var rtErr error
-			agentRT, rtErr = newAgentRuntime(ws, messageBus, guardWorkspace(decision.Sandbox, ws), agentEnv, cfg.Engine, gitRunner, identityFn, sessionStore, runRunner, editorBridge, wsScopes, taskStore, reviewSvc, rgSearcher, mcpStore, convLive.Source(), cliLook, decision.Worktrees,
+			agentRT, rtErr = newAgentRuntime(ws, messageBus, guardWorkspace(decision.Sandbox, ws, decision.Worktrees.Base()), agentEnv, cfg.Engine, gitRunner, identityFn, sessionStore, runRunner, editorBridge, wsScopes, taskStore, reviewSvc, rgSearcher, mcpStore, convLive.Source(), cliLook, decision.Worktrees,
 				liveTuning(userCfg, wsCfg, cfg, identityFn), writer)
 			// F-185: the alt screen hides stderr, so the UI carries the reason.
 			crewProblem = crew.Diagnose(rtErr)
@@ -1583,12 +1583,12 @@ func truncateTitle(s string) string {
 // grant itself a scope or raise its own budget. The trees agents
 // legitimately write — task worktrees and ideation sessions — stay
 // writable. An adapter without guard support is used as is.
-func guardWorkspace(sb sandbox.Sandbox, ws *workspace.Workspace) sandbox.Sandbox {
+func guardWorkspace(sb sandbox.Sandbox, ws *workspace.Workspace, worktreeBase string) sandbox.Sandbox {
 	g, ok := sb.(sandbox.Guarder)
 	if !ok || ws == nil {
 		return sb
 	}
-	var guard, reopen, hide []string
+	var guard, reopen, hide, areas []string
 	// DHI may be opened through a link: the rules cover both names.
 	for _, root := range sandbox.WithReal(ws.Root) {
 		dhi := filepath.Join(root, workspace.DHIDir)
@@ -1603,6 +1603,10 @@ func guardWorkspace(sb sandbox.Sandbox, ws *workspace.Workspace) sandbox.Sandbox
 			filepath.Join(root, workspace.DirCache), // tool caches the user does not have (F-113)
 		)
 		hide = append(hide, workspace.PrivatePaths(root)...)
+		areas = append(areas, filepath.Join(root, worktrees.TasksDir), filepath.Join(root, worktrees.ReviewsDir))
+	}
+	if worktreeBase != "" {
+		areas = append(areas, sandbox.WithReal(worktreeBase)...)
 	}
 	for _, d := range append(append([]string(nil), reopen...), hide...) {
 		if d = strings.TrimSuffix(d, "/*"); !strings.Contains(d, "*") {
@@ -1613,9 +1617,14 @@ func guardWorkspace(sb sandbox.Sandbox, ws *workspace.Workspace) sandbox.Sandbox
 	// own `git commit` on main fails, so work lands on a task branch.
 	// bubblewrap guards only ref files that exist: a packed-only default
 	// branch gets a loose copy from the default-ref repair, after a yes.
+	var repos []string
 	for _, m := range ws.Members() {
 		for _, p := range sandbox.WithReal(m.Path) {
 			guard = append(guard, gitcore.DefaultBranchRefs(p)...)
+			// Git's settings name programs, and DHI and you run git outside
+			// the sandbox (ADR-0057).
+			guard = append(guard, gitcore.SettingsPaths(p)...)
+			repos = append(repos, p)
 		}
 	}
 	guarded, err := g.WithGuarded(guard, reopen)
@@ -1624,15 +1633,24 @@ func guardWorkspace(sb sandbox.Sandbox, ws *workspace.Workspace) sandbox.Sandbox
 	}
 	// What agents remember and did is not theirs to read as files, their
 	// own included: DHI's tools hand each agent its own (ADR-0056).
-	h, ok := guarded.(sandbox.Hider)
-	if !ok {
-		return guarded
+	if h, ok := guarded.(sandbox.Hider); ok {
+		if guarded, err = h.WithHidden(hide); err != nil {
+			return sandbox.Refuse{Err: fmt.Errorf("hiding agents' memory: %w", err)}
+		}
 	}
-	hidden, err := h.WithHidden(hide)
-	if err != nil {
-		return sandbox.Refuse{Err: fmt.Errorf("hiding agents' memory: %w", err)}
+	if p, ok := guarded.(sandbox.Pinner); ok {
+		guarded, err = p.WithPinned(func() []string {
+			var out []string
+			for _, repo := range repos {
+				out = append(out, gitcore.PinnedPaths(repo, areas)...)
+			}
+			return out
+		})
+		if err != nil {
+			return sandbox.Refuse{Err: fmt.Errorf("protecting git's settings: %w", err)}
+		}
 	}
-	return hidden
+	return guarded
 }
 
 // openEpisodes is the read side of the agents' episodes for the board

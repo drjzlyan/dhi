@@ -178,10 +178,10 @@ func (d Deps) envelopeCovers(name string, decoded any) bool {
 		return filepath.Clean(d.Workdir) == filepath.Clean(d.Envelope)
 	case "write":
 		p, ok := decoded.(writePlan)
-		return ok && within(area, p.abs)
+		return ok && within(area, p.at.Abs())
 	case "patch":
 		p, ok := decoded.(patchPlan)
-		return ok && within(area, p.abs)
+		return ok && within(area, p.at.Abs())
 	case "task_comment", "task_status":
 		return d.EnvelopeTask != "" && slugOf(decoded) == d.EnvelopeTask
 	}

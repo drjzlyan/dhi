@@ -1,14 +1,12 @@
 # Files that write to the file system, with their write-call counts (F-113).
 # Each was checked: writes go to DHI's folders, the workspace, temp dirs, or
 # outside only after an approval card or the user's own action.
-cmd/dhi/main.go 6
+cmd/dhi/main.go 5
 internal/agentkit/brief/brief.go 1
 internal/agentkit/channelmeta/channelmeta.go 3
 internal/agentkit/clirun/antigravity.go 7
 internal/agentkit/clirun/cursormcp.go 2
 internal/agentkit/codemode/host.go 2
-internal/agentkit/dhitools/fs.go 3
-internal/agentkit/dhitools/ideation.go 2
 internal/agentkit/episode/episode.go 2
 internal/agentkit/forge/forge.go 12
 internal/agentkit/install/install.go 12

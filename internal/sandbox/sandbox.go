@@ -61,6 +61,14 @@ type Hider interface {
 	WithHidden(paths []string) (Sandbox, error)
 }
 
+// Pinner is implemented by adapters that can pin paths: a pinned file cannot
+// be changed, and neither a pinned file nor a pinned folder can be renamed,
+// removed or replaced. What is in a pinned folder keeps its other rules.
+// list runs before each start, so it covers what exists by then.
+type Pinner interface {
+	WithPinned(list func() []string) (Sandbox, error)
+}
+
 // Refuse is a Sandbox that starts nothing: a boundary that could not be
 // built must not turn into a wider one (ADR-0011).
 type Refuse struct{ Err error }
