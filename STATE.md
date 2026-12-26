@@ -6,7 +6,7 @@
 - `dhitools.resolveVPath` returns a `sandbox.Spot`. New file tools must read and write through it, never by name.
 - F-215: `gitcore.SettingsPaths` (read-only) and `PinnedPaths` (cannot be swapped) go through `guardWorkspace`. Tested by `TestChildrenCannotReadAgentMemory`; run it on Linux too (`DHI_LIVE_BWRAP=1`, as a non-root user). Sandbox rules go through `sandbox.WithReal` (both names of a linked path).
 - CI on Linux now allows user namespaces and sets `DHI_LIVE_BWRAP=1`, so the live bubblewrap tests run or fail.
-- The user asked for a patch release, v0.7.1, with this fix and everything on `main`. It fixes flaws v0.7.0 has, so the pull request, the tag and the advisory go out together.
+- v0.7.1 is released (2026-12-26, PR #46): F-214, F-215 and everything merged since v0.7.0. Advisory: GHSA-wpg5-7xm2-h2xc. `release.yml` updated the Homebrew tap by itself for the first time.
 - Release gotcha: `release.yml` needs a macOS runner; when GitHub has none, rerun the failed job.
 - Next: agents suggest tools to install; then "your virtual office" in the README with new recordings.
 
