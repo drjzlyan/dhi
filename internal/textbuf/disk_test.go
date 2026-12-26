@@ -97,6 +97,19 @@ func TestSaveRefusesExternalChange(t *testing.T) {
 	}
 }
 
+// A rewrite in the same clock step keeps both size and time (Linux).
+func TestChangeWithTheSameTimeIsSeen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "f")
+	_ = os.WriteFile(path, []byte("one\n"), 0o644)
+	fi, _ := os.Stat(path)
+	b, _ := Open(path)
+	_ = os.WriteFile(path, []byte("two\n"), 0o644)
+	_ = os.Chtimes(path, fi.ModTime(), fi.ModTime())
+	if !b.ChangedOnDisk() {
+		t.Fatal("a rewrite within one clock step was missed")
+	}
+}
+
 func TestNoteDiskAcceptsOwnWrite(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "f")
 	_ = os.WriteFile(path, []byte("one\n"), 0o644)
