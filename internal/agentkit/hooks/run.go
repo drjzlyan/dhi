@@ -140,6 +140,9 @@ func SandboxExec(sb sandbox.Sandbox) ExecFunc {
 		cmd.Stdout, cmd.Stderr = &out, &errb
 		cmd.WaitDelay = 500 * time.Millisecond
 		runErr := cmd.Run()
+		if errors.Is(runErr, exec.ErrWaitDelay) {
+			runErr = nil // it succeeded; only something it left running holds the output
+		}
 		res := ExecResult{Stdout: out.String(), Stderr: errb.String()}
 		var ee *exec.ExitError
 		switch {
