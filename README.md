@@ -27,6 +27,8 @@ already work in:
 - **An office you can see.** Where a person stands is what they are doing:
   typing at the desk, in a meeting, at the review screen, or at your desk with
   a question. Click anyone to chat, see their tasks or pair with them.
+- **Always a next step.** One row follows the work from idea to done, and
+  names what needs you now. Press `space` to do it.
 - **Colleagues, not a chat box.** Agents have names, roles, a character and a
   memory of your project. Describe what you are building and DHI drafts the
   team for you.
@@ -210,9 +212,10 @@ DHI uses the formats every coding agent reads, so nothing is DHI-only:
 
 | Key | Does |
 |---|---|
-| `1`–`5`, `tab` | switch views: Editor · Workspace · Ideator · Reviewer · Settings |
+| `1`–`5`, `tab` | switch views: Workspace (the office) · Editor · Ideator · Reviewer · Settings; `1` again leads back to the office |
 | `alt+1`–`5` (`⌥1`–`5`) | switch views from anywhere, even while typing |
 | `[` `]` | switch sections inside a view |
+| `space` (office) | do the next step: answer someone, review, hand out a card |
 | `ctrl+p` | command palette: search every action |
 | `?` | help for where you are; `/` searches it |
 | `n` | new task / session / review, depending on the view |
