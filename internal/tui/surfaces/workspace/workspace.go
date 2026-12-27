@@ -51,9 +51,9 @@ const (
 type sectionID uint8
 
 const (
-	secInbox sectionID = iota
+	secCrew sectionID = iota // the office comes first (ADR-0059)
+	secInbox
 	secBoard
-	secCrew
 	secChannels
 	secRepos
 	secCount
@@ -72,7 +72,7 @@ func (s sectionID) label() string {
 	case secRepos:
 		return "REPOS"
 	default:
-		return "INBOX"
+		return "CREW"
 	}
 }
 
@@ -81,6 +81,7 @@ type Model struct {
 	crew    crew.Problem // why the roster's agents cannot start (F-185)
 	live    crewView     // CREW section (F-189)
 	office  officeView   // CREW drawn as a place (F-208)
+	hire    func()       // opens the team step
 	visit   func(view, agent string) bool
 	hits    kit.HitMap         // click zones recorded by the last View (F-055)
 	emit    func(event string) // tutorial action events (F-051); nil = not wired
@@ -246,6 +247,8 @@ type Deps struct {
 	// Visit opens another view from the office (F-208), with an agent when
 	// one is meant: "ideator", "reviewer", "settings" or "editor" (pair).
 	Visit func(view, agent string) bool
+	// PickTeam opens the setup step that hires the first agents.
+	PickTeam func()
 	// Episodes is the agents' working state (F-066/F-067): the board's
 	// card pane shows the assignee's plan, DHI's verify verdict and the
 	// episode's spend. nil = no episode block.
@@ -275,7 +278,7 @@ func New(version string, ws *workspace.Workspace, d Deps) *Model {
 		ws:           ws,
 		events:       make(chan wsEvent, 16),
 		worktreeHint: d.WorktreeHint,
-		sec:          secBoard, // the dashboard is the landing view (F-021)
+		sec:          secCrew,
 	}
 	if ws != nil {
 		if o, err := org.Load(ws.Root); err == nil {
@@ -290,7 +293,7 @@ func New(version string, ws *workspace.Workspace, d Deps) *Model {
 		m.rt = d.Runtime
 		m.crew = d.CrewProblem
 		m.live.watch = d.Crew
-		m.visit = d.Visit
+		m.visit, m.hire = d.Visit, d.PickTeam
 		m.now = time.Now
 		m.approvals = d.Approvals
 		m.secrets = d.Secrets

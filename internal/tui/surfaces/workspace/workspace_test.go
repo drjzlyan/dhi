@@ -80,17 +80,29 @@ func TestNilWorkspaceRendersHeroAndSwallowsKeys(t *testing.T) {
 	}
 }
 
-func TestBoardIsTheLandingSection(t *testing.T) {
+// ADR-0059: the office is the first section and where the view opens.
+func TestCrewIsTheLandingSection(t *testing.T) {
 	m, _ := newSurface(t)
-	if m.sec != secBoard {
-		t.Fatalf("initial section = %v, want the board", m.sec)
+	if m.sec != secCrew || sectionID(0) != secCrew {
+		t.Fatalf("initial section = %v, want the crew, first in the rail", m.sec)
+	}
+	hired := 0
+	m.hire = func() { hired++ }
+	m.HandleKey("enter")
+	if hired != 1 || !strings.Contains(ansi.Strip(m.View()), "enter picks a team") {
+		t.Fatalf("an empty office offers to hire (%d):\n%s", hired, ansi.Strip(m.View()))
+	}
+	m.sec = secRepos
+	m.Home()
+	if m.sec != secCrew {
+		t.Fatalf("home = %v, want the crew", m.sec)
 	}
 }
 
 func TestStatuslineContextFollowsZoneAndMode(t *testing.T) {
 	m, _ := newSurface(t)
 	zone, mode := m.StatusContext()
-	if zone != "board" || mode != "" {
+	if zone != "crew" || mode != "" {
 		t.Fatalf("context = %q %q", zone, mode)
 	}
 	m.sec = secRepos
@@ -111,33 +123,21 @@ func TestStatuslineContextFollowsZoneAndMode(t *testing.T) {
 
 func TestSectionCyclingWraps(t *testing.T) {
 	m, _ := newSurface(t)
-	if m.sec != secBoard {
-		t.Fatalf("initial section = %v", m.sec)
-	}
-	m.HandleKey("]")
-	if m.sec != secCrew {
-		t.Fatalf("] from the board should reach the crew, got %v", m.sec)
-	}
-	m.HandleKey("]")
-	if m.sec != secChannels {
-		t.Fatalf("next ] should reach channels, got %v", m.sec)
-	}
-	m.HandleKey("]")
-	if m.sec != secRepos {
-		t.Fatalf("second ] should reach repos, got %v", m.sec)
-	}
-	m.HandleKey("]")
-	if m.sec != secInbox {
-		t.Fatalf("third ] should wrap to inbox, got %v", m.sec)
+	for _, want := range []sectionID{secInbox, secBoard, secChannels, secRepos, secCrew} {
+		m.HandleKey("]")
+		if m.sec != want {
+			t.Fatalf("] reached %s, want %s", m.sec.label(), want.label())
+		}
 	}
 	m.HandleKey("[")
 	if m.sec != secRepos {
-		t.Fatalf("[ from inbox should wrap back to repos, got %v", m.sec)
+		t.Fatalf("[ from the first section wraps to repos, got %s", m.sec.label())
 	}
 }
 
 func TestViewRendersAllSectionsAndBounds(t *testing.T) {
 	m, _ := newSurface(t)
+	m.sec = secBoard
 	out := ansi.Strip(m.View())
 	for _, want := range []string{"INBOX", "BOARD", "CHANNELS", "REPOS", "backlog", "active", "in-review", "done"} {
 		if !strings.Contains(out, want) {
@@ -338,6 +338,7 @@ func TestBoardFlows(t *testing.T) {
 
 func TestBoardWithoutStoreRendersUnavailable(t *testing.T) {
 	m, _ := newSurface(t)
+	m.sec = secBoard
 	m.HandleKey("n") // must not open a modal without a store
 	if m.form.kind == fTaskNew {
 		t.Fatal("modal opened without task store")

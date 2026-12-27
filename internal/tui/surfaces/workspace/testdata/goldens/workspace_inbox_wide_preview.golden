@@ -1,6 +1,6 @@
-▌ INBOX                  4▏ inbox ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 
-  BOARD                  2▏ ▌ ◆ approve scout: write .dhi/tasks/x/y.md                                               Approval needed                                            
-  CREW                   1▏   ✗ run failed fix-login (alice) — timeout after 10.0m                             now                                                              
+  CREW                   1▏ inbox ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 
+▌ INBOX                  4▏ ▌ ◆ approve scout: write .dhi/tasks/x/y.md                                               Approval needed                                            
+  BOARD                  2▏   ✗ run failed fix-login (alice) — timeout after 10.0m                             now                                                              
   CHANNELS               1▏   ✓ in review ship-docs — scout, 1 run · cost partial                              now   agent     scout                                            
   REPOS                  2▏   @ #general scout: "@you needs a decision on the plan"                            now   wants     write                                            
                           ▏                                                                                          target    .dhi/tasks/x/y.md                                

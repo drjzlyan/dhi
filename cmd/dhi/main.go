@@ -532,9 +532,8 @@ func runTUI() (relaunch bool) {
 	if agentRT != nil {
 		crewRT = agentRT
 	}
-	// The Editor is view 1 (ADR-0041); where DHI opens is ADR-0055.
+	// The order of the views, and where DHI opens: ADR-0059.
 	a := app.New(version.Version,
-		editor.New(version.Version, ws, edOpts...),
 		wsview.New(version.Version, ws, wsview.Deps{
 			Episodes: openEpisodes(ws), // F-067 card pane: plan, verify, spend
 			// F-127: the chat's context meter measures against the live budgets.
@@ -636,7 +635,13 @@ func runTUI() (relaunch bool) {
 				return appRef.SelectProposal(id)
 			},
 			Visit: func(view, agent string) bool { return appRef != nil && appRef.Visit(view, agent) },
+			PickTeam: func() {
+				if runStep != nil {
+					runStep("team")
+				}
+			},
 		}),
+		editor.New(version.Version, ws, edOpts...),
 		ideator.New(version.Version, ws, ideator.Deps{
 			Store: sessionStore,
 			Bus:   messageBus,
@@ -707,10 +712,13 @@ func runTUI() (relaunch bool) {
 			startLesson("tour")
 		}
 	}
-	// F-211: with a team, DHI opens on the office. The tour starts in the
-	// Editor.
-	if !touring && ws != nil && decision.Block == "" && cfg.OfficeFirst && agentRT != nil && len(agentRT.AgentIDs()) > 0 {
-		a.ShowCrew()
+	agents := 0
+	if agentRT != nil {
+		agents = len(agentRT.AgentIDs())
+	}
+	if boot.Landing(boot.Launch{Blocked: decision.Block != "", Workspace: ws != nil, Touring: touring,
+		OfficeFirst: cfg.OfficeFirst, Agents: agents}) == boot.LandEditor || !a.ShowCrew() {
+		a.Show("editor")
 	}
 
 	// Setup wizard (F-043). It auto-runs for a first-time user only; every

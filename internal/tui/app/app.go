@@ -262,7 +262,7 @@ func (a *App) handleEditorRequest(r EditorRequest) {
 			errStr = "the editor cannot install " + r.Arg
 		} else {
 			a.Toast(kit.Toast{Kind: kit.ToastWarning, Title: "Agents are waiting for " + r.Arg,
-				Detail: "the install card is open in the Editor (alt+1)"})
+				Detail: "the install card is open in the Editor" + a.viewKey("editor")})
 		}
 	case "context", "propose", "debug":
 		text, err := a.pairInEditor(r)
@@ -696,7 +696,7 @@ func (a *App) handleGlobal(key string, capturing bool) (tea.Cmd, bool) {
 	// unless the surface uses them itself (ADR-0041).
 	if n, ok := altDigit(key); ok && n <= len(a.surfaces) {
 		if t, takes := a.Active().(surfaces.AltDigitTaker); !takes || !t.TakesAltDigits() {
-			a.selectSurface(n - 1)
+			a.goTo(n - 1)
 			return a.transitionCmd(), true
 		}
 	}
@@ -716,7 +716,7 @@ func (a *App) handleGlobal(key string, capturing bool) (tea.Cmd, bool) {
 	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
 		n, _ := strconv.Atoi(key)
 		if n <= len(a.surfaces) {
-			a.selectSurface(n - 1)
+			a.goTo(n - 1)
 			return a.transitionCmd(), true
 		}
 	}
@@ -788,6 +788,39 @@ func (a *App) openPalette() {
 	add("", "Quit DHI", "ctrl+c", a.requestQuit)
 	a.palette = kit.NewPalette(items)
 	a.observe("palette")
+}
+
+// Show opens a view by its id; false when there is none.
+func (a *App) Show(id string) bool {
+	for i, s := range a.surfaces {
+		if s.Meta().ID == id {
+			a.selectSurface(i)
+			return true
+		}
+	}
+	return false
+}
+
+// viewKey names the key that opens a view, " (alt+2)"; "" when unknown.
+func (a *App) viewKey(id string) string {
+	for i, s := range a.surfaces {
+		if s.Meta().ID == id {
+			return " (" + kit.AltLabel(fmt.Sprintf("alt+%d", i+1)) + ")"
+		}
+	}
+	return ""
+}
+
+// goTo is a view asked for by its number or its tab: asked for again, it
+// goes to its first screen (1 always leads back to the office).
+func (a *App) goTo(i int) {
+	if i == a.active {
+		if h, ok := a.Active().(interface{ Home() }); ok {
+			h.Home()
+		}
+		return
+	}
+	a.selectSurface(i)
 }
 
 func (a *App) selectSurface(i int) {
@@ -1180,7 +1213,7 @@ func (a *App) handleClick(x, y int) {
 	}
 	if y == 0 {
 		if i, ok := a.tabs.Hit(x); ok {
-			a.selectSurface(i)
+			a.goTo(i)
 		} else if a.tabs.HitRight(x) {
 			a.ShowCrew()
 		}
