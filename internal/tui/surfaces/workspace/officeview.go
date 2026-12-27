@@ -24,6 +24,7 @@ import (
 
 const (
 	officeTick = 100 * time.Millisecond
+	officeWalk = 50 * time.Millisecond  // somebody walks, or a card moves
 	officeCalm = 300 * time.Millisecond // nobody works or walks
 	officeCard = 4                      // rows under the room
 	officeAsk  = 9                      // rows the card may grow to for a request
@@ -38,11 +39,14 @@ type officeView struct {
 	busy    bool // somebody works
 	ticking bool
 	gen     int
+	pace    time.Duration // of the tick that is running
 	seen    time.Time
 
 	// What the walls show, read once a second.
 	at       time.Time
 	board    [4]int
+	lanes    map[string]int
+	next     flowStep
 	waiting  int
 	sessions int
 	news     int
@@ -119,7 +123,7 @@ func (m *Model) officeWalls() {
 		return
 	}
 	o.at, o.board, o.reviews, o.sessions = m.now(), [4]int{}, map[string]bool{}, 0
-	o.track = map[string]string{}
+	o.track, o.lanes = map[string]string{}, map[string]int{}
 	if m.taskStore != nil {
 		cards := m.taskStore.List()
 		for _, id := range m.officeIDs() {
@@ -129,6 +133,7 @@ func (m *Model) officeWalls() {
 			for i, st := range tasks.Statuses {
 				if tk.Status == st && i < len(o.board) {
 					o.board[i]++
+					o.lanes[tk.Slug] = i
 				}
 			}
 		}
@@ -145,6 +150,7 @@ func (m *Model) officeWalls() {
 	}
 	m.syncUnread()
 	o.waiting = m.countAttention()
+	o.next = m.flowNext()
 	o.news = 0
 	for _, r := range m.finished(m.crewRows(), m.live.since) {
 		if r.fresh {
@@ -182,7 +188,7 @@ func (m *Model) officeRows() (rows []crewRow, cur int) {
 func (m *Model) officeScene(rows []crewRow, cur int) office.Scene {
 	m.officeWalls()
 	o := &m.office
-	s := office.Scene{Board: o.board, Waiting: o.waiting, Sessions: o.sessions, News: o.news, Hour: m.now().Hour()}
+	s := office.Scene{Board: o.board, Lanes: o.lanes, Waiting: o.waiting, Sessions: o.sessions, News: o.news, Hour: m.now().Hour()}
 	o.busy = false
 	for i, r := range rows {
 		a := office.Agent{ID: r.agent, Name: m.agentName(r.agent), State: officeState(r, o.reviews)}
@@ -227,9 +233,13 @@ func (m *Model) officeStart() tea.Cmd {
 
 func (m *Model) officeTickCmd() tea.Cmd {
 	gen, every := m.office.gen, officeTick
-	if !m.office.busy && (m.office.sim == nil || !m.office.sim.Moving()) {
+	switch {
+	case m.office.sim != nil && m.office.sim.Moving():
+		every = officeWalk
+	case !m.office.busy:
 		every = officeCalm
 	}
+	m.office.pace = every
 	return tea.Tick(every, func(time.Time) tea.Msg { return officeTickMsg{gen: gen} })
 }
 
@@ -244,7 +254,11 @@ func (m *Model) onOfficeTick(msg officeTickMsg) tea.Cmd {
 		return nil
 	}
 	if m.office.sim != nil {
-		m.office.sim.Step()
+		if m.office.pace == officeWalk {
+			m.office.sim.StepHalf()
+		} else {
+			m.office.sim.Step()
+		}
 	}
 	return m.officeTickCmd()
 }
@@ -321,6 +335,8 @@ func (m *Model) officeKey(key string) (ok bool) {
 		m.enter(office.SpotLibrary)
 	case "u":
 		m.enter(office.SpotYou)
+	case " ", "space":
+		m.flowKey(flowNextKey)
 	default:
 		return false
 	}
@@ -367,7 +383,7 @@ func (m *Model) openDoor(view, agent string) {
 }
 
 func (m *Model) officeHints() []string {
-	out := []string{"←/→ people", "enter chat", "t tasks", "i ideate", "p pair", "b board", "v reviews", "m memory", "u inbox"}
+	out := []string{"←/→ people", "enter chat", "t tasks", "i ideate", "p pair", "b board", "v reviews", "m memory", "u inbox", "space next step"}
 	if rows, cur := m.officeRows(); cur >= 0 {
 		if rows[cur].ask != nil {
 			out = append([]string{"y yes", "n no", "o once", "a always here"}, out...)
@@ -410,7 +426,11 @@ func (m *Model) officeBody(w, h int) string {
 	m.hits.Add(0, top, w, len(card), func(int, int) {})
 	for _, b := range buttons {
 		key := b.Key
-		m.hits.Add(b.From, top+b.Line, b.To-b.From, 1, func(int, int) { m.crewKey(key) })
+		m.hits.Add(b.From, top+b.Line, b.To-b.From, 1, func(int, int) {
+			if !m.flowKey(key) {
+				m.crewKey(key)
+			}
+		})
 	}
 	return strings.Join(append(lines[:min(top, len(lines))], card...), "\n")
 }
@@ -493,6 +513,14 @@ func (m *Model) officeCard(r crewRow, w int) ([]string, []kit.ButtonSpan) {
 	}
 	for _, l := range lines {
 		out = append(out, fill(l))
+	}
+	if len(out) == officeCard-1 { // the row to spare shows the way of the work
+		line, more := m.flowLine(inner)
+		for _, s := range more {
+			s.Line, s.From, s.To = len(out), s.From+1, s.To+1
+			spans = append(spans, s)
+		}
+		out = append(out, fill(line))
 	}
 	for len(out) < officeCard {
 		out = append(out, fill(""))

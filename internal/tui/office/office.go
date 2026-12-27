@@ -40,12 +40,13 @@ type Agent struct {
 // the list, so its order must not follow their state.
 type Scene struct {
 	Agents   []Agent
-	Board    [4]int // cards per lane
-	Waiting  int    // things waiting for you
-	Sessions int    // ideation sessions
-	News     int    // finished work you have not seen
-	Selected string // agent id
-	Hour     int    // local hour, for the windows
+	Board    [4]int         // cards per lane
+	Lanes    map[string]int // card id → its lane, to show a card move
+	Waiting  int            // things waiting for you
+	Sessions int            // ideation sessions
+	News     int            // finished work you have not seen
+	Selected string         // agent id
+	Hour     int            // local hour, for the windows
 }
 
 // Spot is a place you can click.
@@ -82,7 +83,7 @@ const (
 	unitH    = 18
 	aisleW   = 13
 	youH     = 18
-	speed    = 3 // pixels per step: nobody here strolls
+	speed    = 2 // pixels per motion frame: nobody here strolls
 )
 
 type point struct{ x, y int }
@@ -100,6 +101,9 @@ type actor struct {
 // Office keeps where everybody is between frames.
 type Office struct {
 	tick   int
+	half   bool // between two ticks
+	slides []slide
+	lanes  map[string]int
 	actors map[string]*actor
 	cols   int
 	rows   int
@@ -235,6 +239,7 @@ func (o *Office) ShowDesk(id string) {
 // Set takes the crew's current state and sends people where it puts them.
 func (o *Office) Set(s Scene, cols, rows int) {
 	jump := cols != o.cols || rows != o.rows
+	o.moveCards(s.Lanes, !jump && o.lanes != nil)
 	o.last, o.cols, o.rows = s, cols, rows
 	l := layoutFor(cols, rows)
 	o.floor = min(o.floor, Floors(len(s.Agents), cols, rows)-1)
@@ -300,46 +305,19 @@ func (l layout) route(from, to point) []point {
 	return []point{{l.aisle, from.y}, {l.aisle, to.y}, to}
 }
 
-// Step moves the simulation one tick.
-func (o *Office) Step() {
-	o.tick++
-	for _, a := range o.actors {
-		left := speed
-		for left > 0 && len(a.path) > 0 {
-			t := a.path[0]
-			dx, dy := t.x-a.pos.x, t.y-a.pos.y
-			switch {
-			case dx != 0:
-				m := clampAbs(dx, left)
-				a.pos.x += m
-				a.dx = sign(m)
-				left -= abs(m)
-			case dy != 0:
-				m := clampAbs(dy, left)
-				a.pos.y += m
-				a.dx = 0
-				left -= abs(m)
-			default:
-				a.path = a.path[1:]
-			}
-		}
-		if len(a.path) > 0 && a.pos != a.goal {
-			a.step++
-		} else {
-			a.step, a.path = 0, nil
-		}
-	}
-}
-
 // Settle puts everyone where they are going (reduced motion).
 func (o *Office) Settle() {
 	for _, a := range o.actors {
 		a.pos, a.path, a.step = a.goal, nil, 0
 	}
+	o.slides = nil
 }
 
-// Moving reports whether somebody is walking.
+// Moving reports whether somebody walks or a card is on its way.
 func (o *Office) Moving() bool {
+	if len(o.slides) > 0 {
+		return true
+	}
 	for _, a := range o.actors {
 		if len(a.path) > 0 {
 			return true

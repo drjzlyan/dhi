@@ -1204,6 +1204,7 @@ Tracker: `docs/gaps.md` (one checkbox per gap; that file is the source of truth)
 - [x] F-213 memory that sticks: "remember that…" is kept at once, for everyone; finished work is not forgotten
 - [x] F-217 agents suggest tools to install (host tools, official integrations), with your yes
 - [x] F-218 "your virtual office": README, tagline and recordings
+- [x] F-219 the office is view 1, a workflow row with the next step, smoother motion
 - [x] F-214 the sandbox hides agents' memory and run logs; DHI's file tools no longer follow links out (ADR-0056)
 - [x] F-215 git settings are yours: agents cannot plant hooks or settings that run outside the sandbox (ADR-0057)
 - [x] F-216 your chat with one agent is private to it; group chats stay open to all (ADR-0058)
