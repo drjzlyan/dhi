@@ -6,7 +6,7 @@ Software is increasingly built by *crews*: a human directing, and agents
 researching, implementing, reviewing. Today those crews live in browser tabs
 and ad-hoc CLIs, disconnected from the editor where the work actually happens.
 
-DHI puts the whole crew inside one terminal-native IDE. The human keeps every
+DHI is your virtual office: the whole crew inside one terminal-native IDE. The human keeps every
 existing workflow (modal editing, git, terminals) and gains persistent,
 structured teammates: agents with skills, memory, and shared knowledge who can
 be chatted with, assigned tasks, asked for reviews, and watched as they work —
@@ -33,7 +33,7 @@ claimed as a guarantee (there is no second engine kind; see ADR-0024).
 ## Interface — five views
 
 ```
-1 Workspace (boot) › 2 Editor › 3 Ideator › 4 Reviewer › 5 Settings
+1 Editor › 2 Workspace (the office opens first once you have a team) › 3 Ideator › 4 Reviewer › 5 Settings
 ```
 
 | View | Role | Spec |

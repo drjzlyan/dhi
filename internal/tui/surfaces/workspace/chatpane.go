@@ -861,7 +861,7 @@ func (p *chatPane) renderNarrow(width, height int) []string {
 	foot := append(p.crewLines(width), p.askLines(width)...)
 	lines = append(lines, p.docked(history, wrap, max(body-len(foot), 1))...)
 	lines = append(lines, foot...)
-	lines = append(lines, p.statusLine())
+	lines = append(lines, p.statusLine(width))
 	lines = append(lines, p.composerBar(width))
 	return lines
 }
@@ -893,7 +893,7 @@ func (p *chatPane) transcriptLines(width, height int, wide bool) []string {
 	foot := append(p.crewLines(width), p.askLines(width)...)
 	lines = append(lines, p.docked(history, width, max(height-3-extra-len(foot), 1))...)
 	lines = append(lines, foot...)
-	lines = append(lines, p.statusLine())
+	lines = append(lines, p.statusLine(width))
 	lines = append(lines, p.composerBar(width))
 	return lines
 }

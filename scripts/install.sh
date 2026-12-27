@@ -43,7 +43,7 @@ banner() {
   ██████╔╝██║  ██║██║
   ╚═════╝ ╚═╝  ╚═╝╚═╝
 ART
-	printf '%s  the agentic workspace IDE%s\n\n' "$C_OFF$C_DIM" "$C_OFF"
+	printf '%s  your virtual office%s\n\n' "$C_OFF$C_DIM" "$C_OFF"
 }
 
 # ---- helpers ----------------------------------------------------------

@@ -24,7 +24,7 @@ Sleep 2s
 Type "5"
 Sleep 2.5s
 # Down to the theme row; enter cycles it, live.
-Type "jjjjjjjjj"
+Type "jjjjjjjjjj"
 Sleep 1s
 Enter
 Sleep 2.5s
@@ -36,8 +36,8 @@ Sleep 2s
 Type "j"
 Enter
 Sleep 1.5s
-# Past desktop notifications to the tab width.
-Type "jj"
+# Past notifications and the opening screen to the tab width.
+Type "jjj"
 Type "e"
 Sleep 600ms
 Backspace

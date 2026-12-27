@@ -2,17 +2,19 @@
 
 # ◆ DHI
 
-**The agentic workspace IDE — in your terminal.**
+**Your virtual office, in your terminal.**
 
-A keyboard-first IDE where you and a crew of AI agents share one workspace:
-a board, channels, an editor, a review screen, all in one terminal window.
+An IDE where AI agents are your colleagues. You see them at their desks, hand
+them work, answer their questions and review what they built.
 
 [![CI](https://github.com/drjzlyan/dhi/actions/workflows/ci.yml/badge.svg)](https://github.com/drjzlyan/dhi/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/drjzlyan/dhi?display_name=tag)](https://github.com/drjzlyan/dhi/releases)
 [![Go](https://img.shields.io/github/go-mod/go-version/drjzlyan/dhi)](go.mod)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-<img src="docs/assets/recordings/onboarding.gif" alt="First launch in a fresh project: DHI opens on the Editor's start page, creates a workspace from two repos, then works through a setup checklist — project brief, git identity, how you like to work, house rules, commit style and a team — one step at a time" width="100%">
+<img src="docs/assets/recordings/office.gif" alt="The DHI office: three agents type at their desks with their current file above them. Quill walks to your desk with a question, you press y, and Quill goes back to work. Then you open the conversation" width="100%">
+
+<sub>The real app. The agents here are scripted stand-ins, so the recording is the same every time.</sub>
 
 </div>
 
@@ -22,9 +24,14 @@ You ask agents for work in one window, review what they did in another, and
 track it all somewhere else. DHI puts it in one place, inside the editor you
 already work in:
 
-- **A team, not a chat box.** Agents have names, roles, skills and memory.
-  Assign them cards on a board, @-mention them in channels, or pair with
-  one in a buffer.
+- **An office you can see.** Where a person stands is what they are doing:
+  typing at the desk, in a meeting, at the review screen, or at your desk with
+  a question. Click anyone to chat, see their tasks or pair with them.
+- **Colleagues, not a chat box.** Agents have names, roles, a character and a
+  memory of your project. Describe what you are building and DHI drafts the
+  team for you.
+- **You stay in charge.** Agents run in a sandbox. They ask before they use
+  the network or push a branch, and suggest tools that you approve.
 - **Review that feels like a real review.** Every change lands in its own
   git worktree. You get a three-column diff, word-level highlights, agent
   suggestions you accept or dismiss, and one GitHub review sent as you.
@@ -44,9 +51,13 @@ already work in:
 
 Recorded from the real app with [VHS](https://github.com/charmbracelet/vhs) (`make record`).
 
-**Every view.** The Editor opens first. Then the Workspace board, channels and inbox, the Ideator, and the Reviewer's diff.
+**Every view.** The office, the board and the channels, then the Editor, the Ideator and the Reviewer's diff.
 
-<img src="docs/assets/recordings/views.gif" alt="A tour of DHI's views: a file open in the Editor, the Workspace board with cards in each lane, the team channel and the inbox, an Ideator session, and the Reviewer's diff of a feature branch" width="100%">
+<img src="docs/assets/recordings/views.gif" alt="A tour of DHI: the office, the board with cards in each lane, the team channel, a file open in the Editor, an Ideator session, and the Reviewer's diff of a feature branch" width="100%">
+
+**First launch.** Pick your repos, then a short checklist: project, git identity, how you work, house rules and a team.
+
+<img src="docs/assets/recordings/onboarding.gif" alt="First launch in a fresh project: DHI creates a workspace from two repos, then works through a setup checklist, one step at a time" width="100%">
 
 **The Editor.** Vim-style editing, split panes, find-a-file and a real terminal, one tab per repo.
 
@@ -56,7 +67,7 @@ Recorded from the real app with [VHS](https://github.com/charmbracelet/vhs) (`ma
 
 <img src="docs/assets/recordings/settings.gif" alt="Settings: cycling the theme from dhi-dusk through dhi-dawn and high contrast, turning on reduced motion, and typing a new tab width" width="100%">
 
-MP4 versions: [onboarding](docs/assets/recordings/onboarding.mp4) · [views](docs/assets/recordings/views.mp4) ·
+MP4 versions: [office](docs/assets/recordings/office.mp4) · [onboarding](docs/assets/recordings/onboarding.mp4) · [views](docs/assets/recordings/views.mp4) ·
 [editor](docs/assets/recordings/editor.mp4) · [settings](docs/assets/recordings/settings.mp4).
 
 ## Install
@@ -132,7 +143,8 @@ cd your-project && dhi
    - team conventions (commit format, branch names, co-author);
    - which coding agent to use;
    - a starter team;
-   - the tools your bots work in (Atlassian, Slack, Zoom, Linear, Notion, GitHub).
+   - the services your agents work in (Atlassian, Slack, Zoom, Linear, Notion, GitHub and more, each the
+     company's own integration).
 
    Skip anything. Change any step later from the start page or
    Settings → SETUP; each step opens with what you have now.

@@ -11,7 +11,7 @@ import (
 func TestHeroBlockContainsBrandElements(t *testing.T) {
 	theme.SwapForTest(t, theme.Dark())
 	block := HeroBlock("9.9.9")
-	for _, want := range []string{"██████╗", "the agentic workspace IDE", "v9.9.9"} {
+	for _, want := range []string{"██████╗", "your virtual office", "v9.9.9"} {
 		if !strings.Contains(block, want) {
 			t.Fatalf("hero block missing %q", want)
 		}

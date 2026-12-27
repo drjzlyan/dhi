@@ -1,4 +1,4 @@
-# Every view: Editor, Workspace board and channels, Ideator, Reviewer — rendered by scripts/record.sh ({{OUT}}, {{WORK}} are filled in).
+# Every view: the office, board, channels, Editor, Ideator, Reviewer — rendered by scripts/record.sh ({{OUT}}, {{WORK}} are filled in).
 Output "{{OUT}}/views.gif"
 Output "{{OUT}}/views.mp4"
 Output "{{WORK}}/views.txt"
@@ -20,24 +20,24 @@ Enter
 Sleep 4s
 Show
 
-# The Editor opens on its start page; open api/main.go from the tree.
-Sleep 2.5s
-Enter
-Sleep 600ms
-Down
-Down
-Down
-Sleep 600ms
-Enter
-Sleep 3s
-# esc leaves the buffer; 2: the Workspace board; ] walks its sections.
-Escape
-Type "2"
+# DHI opens in the office. [ is the board, ] the channels.
+Sleep 4s
+Type "["
 Sleep 3s
 Type "]"
+Sleep 400ms
+Type "]"
 Sleep 3s
-Type "["
-Type "["
+# 1: the Editor, on its start page; open api/main.go from the tree.
+Type "1"
+Sleep 1.5s
+Enter
+Sleep 600ms
+Down
+Down
+Down
+Sleep 600ms
+Enter
 Sleep 3s
 # 3: the Ideator; 4: the Reviewer with a diff.
 Escape
@@ -50,7 +50,3 @@ Enter
 Sleep 1s
 Enter
 Sleep 3.5s
-# Back to the Editor.
-Escape
-Type "1"
-Sleep 2.5s

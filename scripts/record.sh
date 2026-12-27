@@ -31,11 +31,13 @@ WORK=$(mktemp -d "${TMPDIR:-/tmp}/dhi-rec.XXXXXX")
 SOCK=dhi-rec-$$
 trap 'tmux -L "$SOCK" kill-server 2>/dev/null || true; [ -n "${DHI_REC_KEEP:-}" ] || rm -rf "$WORK"' EXIT
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}
-mkdir -p "$OUT" "$WORK/bin" "$WORK/tapes"
+mkdir -p "$OUT" "$WORK/bin" "$WORK/tapes" "$WORK/stand-in"
 OUT=$(cd "$OUT" && pwd) # vhs runs in $WORK: outputs need an absolute path
 
 echo "building dhi and seeding the demo projects…"
-(cd "$ROOT" && go build -o "$WORK/bin/dhi" ./cmd/dhi)
+# The start page prints the version: the last release, not a build hash.
+REL=$(cd "$ROOT" && git describe --tags --abbrev=0 | sed 's/^v//')
+(cd "$ROOT" && go build -ldflags "-X github.com/drjzlyan/dhi/internal/version.Version=$REL" -o "$WORK/bin/dhi" ./cmd/dhi)
 (cd "$ROOT" && XDG_DATA_HOME="$DATA" go run ./scripts/demo "$WORK/acme")
 (cd "$ROOT" && XDG_DATA_HOME="$DATA" go run ./scripts/demo -fresh "$WORK/shop")
 
@@ -50,10 +52,18 @@ for flavor in fresh demo; do
 	cat >"$WORK/env-$flavor.sh" <<EOF
 export HOME='$h' XDG_CONFIG_HOME='$WORK/cfg-$flavor' XDG_DATA_HOME='$DATA'
 export PATH='$WORK/bin':"\$PATH" TERM=xterm-256color COLORTERM=truecolor
-unset GH_TOKEN GITHUB_TOKEN
+unset GH_TOKEN GITHUB_TOKEN TMUX
 PS1='\\W \$ '
 EOF
 done
+# The office tape shows agents at work: a scripted stand-in plays them, in
+# every shell DHI may read its environment from.
+cp "$ROOT/scripts/demo/stand-in-claude.sh" "$WORK/stand-in/claude"
+for rc in .zshrc .zprofile .bashrc .bash_profile; do
+	printf 'export PATH="%s:$PATH"\n' "$WORK/stand-in" >>"$WORK/home-demo/$rc"
+done
+printf 'export PATH="%s:$PATH"\n' "$WORK/stand-in" >>"$WORK/env-demo.sh"
+printf 'engine = "cli:claude"\n' >"$WORK/cfg-demo/dhi/config.toml"
 # The tours: every setup step already settled, so the start page shows
 # the actions, not a checklist.
 cat >"$WORK/cfg-demo/dhi/setup.json" <<'EOF'
@@ -65,7 +75,7 @@ EOF
 printf '{"trusted": ["%s"]}\n' "$(cd "$WORK/acme" && pwd -P)" >"$WORK/cfg-demo/dhi/trust.json"
 cat >"$WORK/acme/.dhi/setup.json" <<'EOF'
 {"finished": true, "steps": {"workspace": "2026-10-20T00:00:00Z", "project": "2026-10-20T00:00:00Z",
- "team": "2026-10-20T00:00:00Z", "integrations": "2026-10-20T00:00:00Z"}}
+ "team": "2026-10-20T00:00:00Z", "integrations": "2026-10-20T00:00:00Z", "initiative": "2026-10-20T00:00:00Z"}}
 EOF
 
 # A fresh demo workspace gets one-time repairs on its first launch: take
