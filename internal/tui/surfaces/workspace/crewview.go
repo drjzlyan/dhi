@@ -174,6 +174,7 @@ func (m *Model) ShowCrew() bool {
 	}
 	m.trace, m.replay, m.sec, m.live.sel = nil, nil, secCrew, ""
 	m.office.results = false
+	m.leaveBoard()
 	return true
 }
 

@@ -128,3 +128,37 @@ func TestFlowAnswersComeFirst(t *testing.T) {
 		t.Errorf("sage is on screen, space has nothing left to do: %q", l)
 	}
 }
+
+// The review stage counts what its click opens.
+func TestFlowReviewCountsWhatItOpens(t *testing.T) {
+	m := flowSurface(t)
+	m.View()
+	m.office.open, m.office.at = 2, m.now()
+	m.office.next = m.flowNext()
+	if l, _ := m.flowLine(120); !strings.Contains(ansi.Strip(l), "Review 2 → Done 0   space Review 2 open changes") {
+		t.Errorf("row: %q", ansi.Strip(l))
+	}
+}
+
+// Leaving the board on its number must not leave the office deaf.
+func TestHomeLeavesNothingThatTakesTheKeys(t *testing.T) {
+	for name, open := range map[string]func(m *Model){
+		"who takes it": func(m *Model) { m.showCard("a", true) },
+		"board filter": func(m *Model) { m.sec = secBoard; m.HandleKey("/") },
+		"composer":     func(m *Model) { m.sec = secChannels; m.HandleKey("i") },
+	} {
+		m := flowSurface(t)
+		if err := m.taskStore.Create("a", "Card a", "", ""); err != nil {
+			t.Fatal(err)
+		}
+		if open(m); !m.CapturesInput() {
+			t.Fatalf("%s takes no text", name)
+		}
+		m.Home()
+		m.View()
+		was := m.live.drawn
+		if m.HandleKey("right"); m.CapturesInput() || m.live.sel == "" || m.live.sel == was {
+			t.Errorf("%s: the office does not hear the keys (%q → %q)", name, was, m.live.sel)
+		}
+	}
+}

@@ -265,3 +265,23 @@ func TestActionsWithoutALessonAreIgnored(t *testing.T) {
 		t.Fatal("an action started a lesson")
 	}
 }
+
+// The tour begins in the Editor although DHI opens on the first view, and
+// getting there completes none of its steps.
+func TestTheTourBeginsInTheEditor(t *testing.T) {
+	tour, ok := tutorial.Get("tour")
+	if !ok {
+		t.Fatal("no tour")
+	}
+	a := New("t", &stubSurface{id: "workspace", title: "Workspace"}, &stubSurface{id: "editor", title: "Editor"})
+	a.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	a.StartTutorial(tour)
+	a.Show("editor") // what the launch does next
+	if a.Active().Meta().ID != "editor" || a.coach == nil || a.coach.idx != 0 {
+		t.Fatalf("the tour starts on %s, step %+v", a.Active().Meta().ID, a.coach)
+	}
+	a.Update(keyPress("1"))
+	if a.coach.idx != 1 {
+		t.Fatalf("1 leads to step %d, want 1", a.coach.idx)
+	}
+}

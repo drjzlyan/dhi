@@ -88,7 +88,14 @@ func (m *Model) modalOpen() bool { return m.form.kind != fNone }
 // selectSection switches the active section (rail or strip click).
 func (m *Model) selectSection(s sectionID) {
 	m.replay = nil
+	m.leaveBoard()
 	m.sec = s
+}
+
+// leaveBoard closes what takes the keys on the board: nothing unseen may
+// swallow them in the next section.
+func (m *Model) leaveBoard() {
+	m.assign, m.boardFilterEdit = nil, false
 }
 
 // railView renders the always-visible section switcher with live item

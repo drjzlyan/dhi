@@ -44,7 +44,7 @@ func (m *Model) flowNext() flowStep {
 	if m.taskStore == nil {
 		return flowStep{}
 	}
-	if n := len(m.office.reviews); n > 0 {
+	if n := m.office.open; n > 0 {
 		return flowStep{"Review " + kit.Count(n, "open change"), stageReview, func() { m.enter(office.SpotReview) }}
 	}
 	var checked, free, waiting *tasks.Task
@@ -112,6 +112,9 @@ func (m *Model) flowNow() flowStep {
 // flowLine draws the row. A stage and the next step are clickable.
 func (m *Model) flowLine(w int) (string, []kit.ButtonSpan) {
 	counts := [len(flowStages)]int{m.office.sessions, m.office.board[0], m.office.board[1], m.office.board[2], m.office.board[3]}
+	if m.office.open > 0 { // the stage opens the Reviewer, so it counts what is there
+		counts[stageReview] = m.office.open
+	}
 	next := m.flowNow()
 	var b strings.Builder
 	var spans []kit.ButtonSpan
@@ -164,7 +167,7 @@ func (m *Model) flowKey(key string) bool {
 	switch i := int(stage[0] - '0'); {
 	case i == stageIdeas:
 		m.enter(office.SpotMeeting)
-	case i == stageReview && len(m.office.reviews) > 0:
+	case i == stageReview && m.office.open > 0:
 		m.enter(office.SpotReview)
 	default:
 		m.enter(office.SpotBoard)

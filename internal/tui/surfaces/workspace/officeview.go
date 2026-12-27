@@ -47,6 +47,7 @@ type officeView struct {
 	board    [4]int
 	lanes    map[string]int
 	next     flowStep
+	open     int // reviews not done
 	waiting  int
 	sessions int
 	news     int
@@ -123,6 +124,7 @@ func (m *Model) officeWalls() {
 		return
 	}
 	o.at, o.board, o.reviews, o.sessions = m.now(), [4]int{}, map[string]bool{}, 0
+	o.open = 0
 	o.track, o.lanes = map[string]string{}, map[string]int{}
 	if m.taskStore != nil {
 		cards := m.taskStore.List()
@@ -142,6 +144,7 @@ func (m *Model) officeWalls() {
 		for _, r := range m.reviewSvc.Store().List() {
 			if !r.Done {
 				o.reviews[r.Channel] = true
+				o.open++
 			}
 		}
 	}
