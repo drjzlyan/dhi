@@ -88,6 +88,7 @@ func TestStartDebugpyTalksOverStdio(t *testing.T) {
 	env := stubPython(t, `case "$1" in
 -c) exit 0;;
 -m) test "$2" = debugpy.adapter || exit 3
+    read -r _ # the request; an answer nobody asked for yet is dropped
     printf 'Content-Length: `+strconv.Itoa(len(body))+`\r\n\r\n%s' '`+body+`'
     exec sleep 30;;
 esac
