@@ -18,7 +18,7 @@ Hide
 Type ". '{{WORK}}/env-demo.sh' && cd '{{WORK}}/acme' && clear && dhi"
 Enter
 Sleep 4s
-Type "1"
+Type "2"
 Sleep 500ms
 Show
 

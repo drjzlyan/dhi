@@ -20,8 +20,8 @@ Enter
 Sleep 4s
 
 # Give three people work in #general, then walk into the office.
-# DHI opens in the office; ] is the next section, the channels.
-Type "]"
+# DHI opens in the office; the channels are three sections on.
+Type "]]]"
 Sleep 500ms
 Type "i"
 Type@15ms "@forge add a rate limit to the users API"
@@ -35,7 +35,8 @@ Enter
 Sleep 500ms
 Escape
 Sleep 600ms
-Type "["
+# 1 leads back to the office.
+Type "1"
 Sleep 1s
 Show
 Sleep 2s

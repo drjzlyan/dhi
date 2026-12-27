@@ -20,16 +20,16 @@ Enter
 Sleep 4s
 Show
 
-# DHI opens in the office. [ is the board, ] the channels.
+# DHI opens in the office. ] walks its sections: inbox, board, channels.
 Sleep 4s
-Type "["
-Sleep 3s
 Type "]"
-Sleep 400ms
+Sleep 1.5s
 Type "]"
 Sleep 3s
-# 1: the Editor, on its start page; open api/main.go from the tree.
-Type "1"
+Type "]"
+Sleep 3s
+# 2: the Editor, on its start page; open api/main.go from the tree.
+Type "2"
 Sleep 1.5s
 Enter
 Sleep 600ms
