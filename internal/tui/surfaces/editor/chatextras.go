@@ -64,7 +64,7 @@ func (c *chatModel) slashCommand(text string) bool {
 	}
 	switch name {
 	case "model", "fork", "new", "compact": // the Workspace chat has them
-		c.note = "/" + name + " works in the Workspace chat (" + kit.AltLabel("alt+2") + ")"
+		c.note = "/" + name + " works in the Workspace chat"
 		return true
 	}
 	if skills.Builtin(name) {

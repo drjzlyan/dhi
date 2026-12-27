@@ -7,6 +7,7 @@
 - A PR opened from a direct message is reviewed in the team's channel, else `#general` (`prOpened`): in an agent's own chat `targets` wakes only that agent.
 - F-217: `tool_suggest` records a `setprop` proposal on layer `install`; `cmd/dhi/toolsuggest.go` resolves names against `hosttools.Tools` and `install.Vendors` only. The command is worked out again when the user says yes, never read from the proposal file.
 - F-218: README and tagline say "your virtual office". The demo config picks `cli:claude`, so tapes start in the office; `scripts/demo/stand-in-claude.sh` plays the agents.
+- F-219 / ADR-0059 (session 80): Workspace is view 1, CREW its first section, `boot.Landing` decides where DHI opens. `internal/tui/office/motion.go` has two clocks: `StepHalf` (50 ms, only while something moves) and `Step`.
 - Next: the older unticked walkthroughs (F-086, F-087, F-090, F-091, F-103, F-182, F-183).
 
 ### Session 78 (F-214, F-215; branch `private-memory`)

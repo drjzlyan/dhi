@@ -99,3 +99,30 @@ func TestOptionCharacterSwitchesViewsOutsideText(t *testing.T) {
 		t.Fatal("the first Option key must explain Option as Meta")
 	}
 }
+
+type homeSurface struct {
+	stubSurface
+	homes int
+}
+
+func (h *homeSurface) Home() { h.homes++ }
+
+// ADR-0059: a view's own number, pressed again, leads to its first screen;
+// coming from another view it opens where you left it.
+func TestTheSameNumberAgainLeadsHome(t *testing.T) {
+	ws := &homeSurface{stubSurface: stubSurface{id: "workspace", title: "Workspace"}}
+	a := New("t", ws, &stubSurface{id: "editor", title: "Editor"})
+	a.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	if !a.Show("editor") || a.Show("nowhere") || a.Active().Meta().ID != "editor" {
+		t.Fatal("Show opens a view by id")
+	}
+	a.Update(keyPress("1"))
+	if ws.homes != 0 {
+		t.Fatal("coming back must keep your place")
+	}
+	a.Update(keyPress("1"))
+	a.Update(altKey('1'))
+	if ws.homes != 2 {
+		t.Fatalf("home asked %d times, want 2", ws.homes)
+	}
+}

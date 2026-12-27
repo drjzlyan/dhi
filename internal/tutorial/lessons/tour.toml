@@ -4,12 +4,12 @@ description = "The map of DHI: views, the command palette and help. About two mi
 
 [[step]]
 title = "Switch views"
-body = "This is the Editor, one of five views: Editor, Workspace, Ideator, Reviewer, Settings. Press 2 to open the Workspace."
+body = "This is the Editor, one of five views: Workspace, Editor, Ideator, Reviewer, Settings. Press 1 to open the Workspace."
 await = "view:workspace"
 
 [[step]]
 title = "Come back"
-body = "The Workspace holds your inbox, task board, channels and repos. Press 1 to return to the Editor. While you type in a file, alt+1..5 switch views instead."
+body = "The Workspace is your office: the crew, your inbox, the task board, channels and repos. Press 2 to return to the Editor. While you type in a file, alt+1..5 switch views instead."
 await = "view:editor"
 
 [[step]]
@@ -24,7 +24,7 @@ await = "help"
 
 [[step]]
 title = "Sections inside a view"
-body = "Close help with ? again. In the Workspace (2), [ and ] move between INBOX · BOARD · CHANNELS · REPOS. Try them, then continue."
+body = "Close help with ? again. In the Workspace (1), [ and ] move between CREW · INBOX · BOARD · CHANNELS · REPOS, and 1 leads back to CREW. Try them, then continue."
 
 [[step]]
 title = "That's the map"

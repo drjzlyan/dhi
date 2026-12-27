@@ -171,17 +171,24 @@ func (d *drawer) taskWall(x, h int) {
 	notes := []rgb{theme.ToRGB(cur.TextMuted), theme.ToRGB(cur.Info), theme.ToRGB(cur.Accent), theme.ToRGB(cur.Success)}
 	lane := (w - 2) / 4
 	per := (lane - 1) / 3
+	place := func(i, k int) (int, int) {
+		return x + 3 + i*lane + (k%per)*3, 3 + (k/per)*3
+	}
+	most := per * ((h - 2) / 3)
 	for i, n := range d.o.last.Board {
 		lx := x + 1 + i*lane
 		if i > 0 {
 			d.rect(lx, 2, 1, h-1, theme.Mix(p.Paper, p.MetalDark, 0.35))
 		}
-		for k := range min(n, per*((h-2)/3)) {
-			nx, ny := lx+2+(k%per)*3, 3+(k/per)*3
+		for k := range min(n-d.o.landing(i), most) {
+			nx, ny := place(i, k)
 			d.rect(nx, ny, 2, 2, notes[i])
 			d.set(nx+1, ny+1, theme.Mix(notes[i], rgb{}, 0.2))
 		}
 	}
+	d.cards(func(i int) (int, int) {
+		return place(i, min(max(d.o.last.Board[i]-1, 0), most-1))
+	}, notes)
 	d.zone(x, 1, w, h+2, SpotBoard, "")
 }
 
@@ -249,6 +256,10 @@ func (d *drawer) desk(at point, a *Agent) {
 		d.rect(x+8+(t/2)%2, y-(t+1)%2, 2, 1, look.Skin)
 	}
 	d.rect(x+12, y-1, 2, 2, look.Cape) // their mug
+	if home {                          // still warm
+		up := (d.o.tick/3 + len(a.ID)) % 4
+		d.tint(x+12+up%2, y-3-up, 1, 1, white, 0.45-0.1*float64(up))
+	}
 	bg, fg, name := p.Desk, white, a.Name
 	if a.ID == d.o.last.Selected {
 		bg, name = theme.ToRGB(theme.Current.Accent), "▸ "+name
@@ -321,10 +332,20 @@ func (d *drawer) agent(a Agent, act *actor) {
 	}
 	d.tint(x+2, y+personH-1, 8, 1, d.pal.Shadow, 0.7)
 	person(d.canvas, x, y, look, pose{step: act.step, walking: walking, dx: act.dx,
-		blink: (t+seed)%37 < 2, hand: !walking && a.State == Asking}, d.pal.Rim)
+		blink: (t+seed)%37 < 2, hand: !walking && a.State == Asking, wave: t/4%2 == 1,
+		nod: !walking && nods(a.State, t+seed)}, d.pal.Rim)
 	if act.room || walking {
 		d.zone(x, y, personW, personH, SpotAgent, a.ID)
 	}
+}
+
+// nods is the small movement of somebody who sits still: a breath, or the
+// rhythm of typing.
+func nods(s State, t int) bool {
+	if s == Working {
+		return t%11 < 3
+	}
+	return t%16 < 6
 }
 
 // bubble is what the agent is doing, over its head.

@@ -102,18 +102,18 @@ WANT=${1:-}
 [ -n "${DHI_SHOT_FIRSTRUN:-}" ] || warmup
 
 echo "capturing…"
-{ [ -z "$WANT" ] || [ "$WANT" = board ]; } && shot board 150x40 2
-{ [ -z "$WANT" ] || [ "$WANT" = channels ]; } && shot channels 150x40 2 ']'
+{ [ -z "$WANT" ] || [ "$WANT" = board ]; } && shot board 150x40 1 ']' ']'
+{ [ -z "$WANT" ] || [ "$WANT" = channels ]; } && shot channels 150x40 1 ']' ']' ']'
 { [ -z "$WANT" ] || [ "$WANT" = review ]; } && shot review 150x40 4 Enter Enter
-{ [ -z "$WANT" ] || [ "$WANT" = editor ]; } && shot editor 150x40 1 Enter j j j Enter Escape j Enter C-w v
-{ [ -z "$WANT" ] || [ "$WANT" = replace ]; } && shot replace 150x40 1 s C-r f u n c ' ' '(' '\' w + ')' Enter r f u n c ' ' '$' '{' 1 '}' V 2
-{ [ -z "$WANT" ] || [ "$WANT" = terminal ]; } && shot terminal 150x40 1 Enter j j j Enter C-t g i t ' ' l o g ' ' - - o n e l i n e ' ' - 5 Enter
+{ [ -z "$WANT" ] || [ "$WANT" = editor ]; } && shot editor 150x40 2 Enter j j j Enter Escape j Enter C-w v
+{ [ -z "$WANT" ] || [ "$WANT" = replace ]; } && shot replace 150x40 2 s C-r f u n c ' ' '(' '\' w + ')' Enter r f u n c ' ' '$' '{' 1 '}' V 2
+{ [ -z "$WANT" ] || [ "$WANT" = terminal ]; } && shot terminal 150x40 2 Enter j j j Enter C-t g i t ' ' l o g ' ' - - o n e l i n e ' ' - 5 Enter
 { [ -z "$WANT" ] || [ "$WANT" = ideator ]; } && shot ideator 150x40 3
 { [ -z "$WANT" ] || [ "$WANT" = settings ]; } && shot settings 150x40 5
-{ [ -z "$WANT" ] || [ "$WANT" = dialog ]; } && shot dialog 150x40 2 n E x p o r t ' ' r e p o r t s ' ' a s ' ' C S V Tab Tab Right
-{ [ -z "$WANT" ] || [ "$WANT" = inbox ]; } && shot inbox 150x40 2 '['
-{ [ -z "$WANT" ] || [ "$WANT" = help ]; } && shot help 150x40 2 '?'
-{ [ -z "$WANT" ] || [ "$WANT" = narrow ]; } && shot narrow 72x30 2
+{ [ -z "$WANT" ] || [ "$WANT" = dialog ]; } && shot dialog 150x40 1 ']' ']' n E x p o r t ' ' r e p o r t s ' ' a s ' ' C S V Tab Tab Right
+{ [ -z "$WANT" ] || [ "$WANT" = inbox ]; } && shot inbox 150x40 1 ']'
+{ [ -z "$WANT" ] || [ "$WANT" = help ]; } && shot help 150x40 1 '?'
+{ [ -z "$WANT" ] || [ "$WANT" = narrow ]; } && shot narrow 72x30 1 ']' ']'
 # The ship toast: move the in-review card to done (review shots only).
 [ "$WANT" = ship ] && shot ship 150x40 2 l l s
 # First-run screens: only with DHI_SHOT_FIRSTRUN=1 (no warmup).

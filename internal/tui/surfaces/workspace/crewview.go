@@ -174,8 +174,12 @@ func (m *Model) ShowCrew() bool {
 	}
 	m.trace, m.replay, m.sec, m.live.sel = nil, nil, secCrew, ""
 	m.office.results = false
+	m.leaveBoard()
 	return true
 }
+
+// Home is the view's first screen: its key pressed again leads here.
+func (m *Model) Home() { m.ShowCrew() }
 
 // ShowResults opens CREW on what got done (F-194: the start page's line),
 // in the list, which shows it in full. Your choice of view stays.
@@ -288,6 +292,10 @@ func (m *Model) crewKey(key string) bool {
 		return move(len(rows) - 1)
 	}
 	if len(rows) == 0 {
+		if key == "enter" && m.hire != nil && !m.crew.Any() {
+			m.hire()
+			return true
+		}
 		return false
 	}
 	r := rows[c]
@@ -377,12 +385,13 @@ func (m *Model) crewBody(w, h int) string {
 	m.live.seen = m.now()
 	rows := m.crewList()
 	if len(rows) == 0 {
-		e := kit.EmptyState{Glyph: theme.GlyphSpark, Title: "No agents yet",
-			Why:    "Your crew shows here while it works: who is on what, for how long, at what cost, and who waits for you.",
-			Action: "add a team in Settings → TEAMS"}
+		e := kit.EmptyState{Glyph: theme.GlyphSpark, Title: "Your office is empty",
+			Why:    "Hire your first agents and they sit here: who is on what, for how long, at what cost, and who waits for you.",
+			Action: "enter picks a team"}
 		if m.crew.Any() {
 			e.Title, e.Why, e.Action = "Your agents can't start", m.crew.Why, m.crew.Fix
 		}
+		m.hits.Add(0, 0, w, h, func(int, int) { m.crewKey("enter") })
 		return strings.Join(e.Lines(w, h), "\n")
 	}
 	cur := m.crewCursor(rows)

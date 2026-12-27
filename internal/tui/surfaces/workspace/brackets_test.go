@@ -28,7 +28,7 @@ func TestBracketsAreTextWhileTyping(t *testing.T) {
 
 	m.trace = &tracePane{}
 	m.HandleKey("]")
-	if m.trace != nil || m.sec != secCrew {
+	if m.trace != nil || m.sec != secChannels {
 		t.Errorf("outside a field ] still switches: section %d", m.sec)
 	}
 }

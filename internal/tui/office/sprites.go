@@ -109,6 +109,15 @@ var torsoHand = []string{
 	".SScCCCCc...",
 }
 
+// torsoWave is the other half of the wave.
+var torsoWave = []string{
+	"...CCSSCC..S",
+	"..CCCCCCCCSS",
+	".CCcCCCCcCC.",
+	".CCcCCCCc...",
+	".SScCCCCc...",
+}
+
 var legs = [4][]string{
 	{"...PPPPPP...", "...PP..PP...", "...BB..BB..."},
 	{"...PPPPPP...", "..PPP..PP...", "..BB...BB..."},
@@ -133,6 +142,8 @@ type pose struct {
 	step    int  // walking frame, 0 when standing
 	walking bool // legs and cape move
 	hand    bool // one arm up
+	wave    bool // the raised arm leans out
+	nod     bool // the head is a pixel lower
 	blink   bool
 	dx      int // direction of travel, for the cape
 }
@@ -170,8 +181,9 @@ func figure(c *canvas, x, y int, l theme.Look, p pose) {
 	if l.Extra == 3 {
 		pal['X'] = theme.Mix(l.Cape, theme.RGB{R: 255, G: 255, B: 255}, 0.35)
 	}
+	leg := p.step / 2 % 4 // two motion frames per stride
 	bob := 0
-	if p.walking && p.step%2 == 1 {
+	if p.walking && leg%2 == 1 {
 		bob = 1
 	}
 	swing := 0
@@ -182,12 +194,18 @@ func figure(c *canvas, x, y int, l theme.Look, p pose) {
 		}
 	}
 	c.sprite(x, y+9-bob, cape[swing], pal)
-	c.sprite(x, y+14, legs[p.step%4], pal)
+	c.sprite(x, y+14, legs[leg], pal)
 	body := torso
 	if p.hand {
 		body = torsoHand
+		if p.wave {
+			body = torsoWave
+		}
 	}
 	c.sprite(x, y+9-bob, body, pal)
+	if p.nod {
+		bob--
+	}
 	h := head
 	if p.blink {
 		h = headBlink

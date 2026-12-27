@@ -46,6 +46,9 @@ func (a *App) coachActive() bool { return a.coach != nil }
 // StartTutorial begins a lesson over the live UI. A running lesson is
 // replaced (and reported as ended early).
 func (a *App) StartTutorial(t tutorial.Tutorial) {
+	if t.Slug == "tour" { // it begins "This is the Editor", whatever is on screen
+		a.Show("editor")
+	}
 	if a.coach != nil {
 		a.endCoach(false)
 	}

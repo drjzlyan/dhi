@@ -33,7 +33,7 @@ claimed as a guarantee (there is no second engine kind; see ADR-0024).
 ## Interface — five views
 
 ```
-1 Editor › 2 Workspace (the office opens first once you have a team) › 3 Ideator › 4 Reviewer › 5 Settings
+1 Workspace (the office; opens first once you have a team) › 2 Editor › 3 Ideator › 4 Reviewer › 5 Settings
 ```
 
 | View | Role | Spec |
